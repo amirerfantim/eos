@@ -98,6 +98,32 @@ Each day with progress, oldest first (`from`/`to` optional). → `200`
 [{ "date": "2026-12-01", "count": 2 }, { "date": "2026-12-02", "count": 5 }]
 ```
 
+## Statistics
+
+### `GET /stats`
+Everything the Statistics screen shows, for all habits (archived included):
+```json
+{
+  "today": "2026-12-10",
+  "overall": { "rate_30d": 0.2, "rate_all": 0.22,
+               "weekly":  [{ "start": "2026-06-15", "rate": null }, ...],   // 26 ISO weeks
+               "monthly": [{ "start": "2026-01-01", "rate": 0.4 }, ...],    // 12 months
+               "weekdays": [{ "weekday": 0, "rate": 0.6, "days": 23 }, ...] },// Mon..Sun
+  "year": [{ "date": "2026-01-01", "rate": null }, ...],  // 1st of month 11 months ago → today
+  "habits": [{ "id": "...", "name": "...", "...": "...",
+               "rate_30d", "rate_all", "weekly", "monthly", "weekdays",
+               "started_on", "total_count", "met", "current_streak", "best_streak",
+               "best_month": { "month": "2026-11-01", "met": 13 } }]
+}
+```
+Rules: a rate is Σ credit / Σ habit-days, with the rings' partial credit
+(`min(1, count / target)`), counting a habit from its start day until its
+archive day. Rates use completed days (through yesterday) and give a weekly
+goal's days the week's final credit (a met week = 100%). `year` uses the
+rings' day-by-day credit and includes today, so each day equals the summary's
+`progress / total`. `weekdays` covers daily goals only (`null` for a
+weekly-goal habit). Rates are `null` where there are no habit-days.
+
 ## Settings
 
 - `GET /settings` → `{ "timezone": "Asia/Tehran" }`

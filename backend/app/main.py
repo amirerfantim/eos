@@ -14,6 +14,7 @@ from app.core.db import engine
 from app.features.completions.router import router as completions_router
 from app.features.habits.router import router as habits_router
 from app.features.settings.router import router as settings_router
+from app.features.stats.router import router as stats_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -31,7 +32,7 @@ app.add_middleware(
 )
 
 # Mount each feature module's router under the versioned API prefix.
-for router in (habits_router, completions_router, settings_router):
+for router in (habits_router, completions_router, settings_router, stats_router):
     app.include_router(router, prefix=settings.api_v1_prefix)
 
 
