@@ -326,8 +326,10 @@ export function HabitCard({
           }
         }}
       >
-        {/* liquid fill — rises bottom→top toward the goal (counted habits only) */}
-        {counted && habit.count_today > 0 && (
+        {/* liquid fill — rises bottom→top toward the goal (counted habits only).
+            Mounted even at 0 so the first add pours in from empty (and the last
+            remove drains out) instead of popping in/out. */}
+        {counted && (
           <>
             <LiquidProgress
               pct={habit.count_today / habit.target}
@@ -337,8 +339,11 @@ export function HabitCard({
             {/* legibility scrim — darkens under the text zones (left + right) so
                 the icon/name/number read cleanly, while the water stays bright in
                 the middle. Sits between the water (z-0) and the content (z-10). */}
-            <div
+            <motion.div
               className="pointer-events-none absolute inset-0 z-[1]"
+              initial={false}
+              animate={{ opacity: habit.count_today > 0 ? 1 : 0 }}
+              transition={{ duration: 0.35 }}
               style={{
                 background:
                   'linear-gradient(90deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.14) 24%, rgba(9,9,11,0.10) 60%, rgba(9,9,11,0.62) 100%)',
