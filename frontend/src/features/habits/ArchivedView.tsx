@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import type { Habit } from '../../api/types'
 import { dateOnly, parseISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
+import { useScrollLock } from '../../lib/scrollLock'
 import { useDeleteHabit } from './queries'
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function ArchivedView({ open, habits, onClose, onRestore, onOpen }: Props) {
+  useScrollLock(open)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -32,7 +34,7 @@ export function ArchivedView({ open, habits, onClose, onRestore, onOpen }: Props
       {open && (
         <motion.div
           key="archive"
-          className="fixed inset-0 z-[70] flex justify-center overflow-y-auto"
+          className="fixed inset-0 z-[70] flex justify-center overflow-y-auto overscroll-contain"
           variants={overlay}
           initial="hidden"
           animate="show"
