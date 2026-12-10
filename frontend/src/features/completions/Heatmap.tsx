@@ -69,6 +69,9 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
     return () => ro.disconnect()
   }, [])
   const { weeks, cell } = fit(width || 320)
+  // Until measured, `fit` uses a guess; drawing then would swap grids (with a
+  // page-slide) the moment the real width arrives. Wait for the real width.
+  const measured = width > 0
 
   // ---- paging (0 = the window ending this week) ----------------------------
   const [page, setPage] = useState(0)
@@ -170,8 +173,9 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
           outline on edge cells isn't cut off */}
       <div className="overflow-hidden" style={{ width: gridW + 2 * PAD, maxWidth: `calc(100% + ${2 * PAD}px)`, padding: PAD, margin: -PAD }}>
         <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+          {measured && (
           <motion.div
-            key={`${page}-${weeks}`}
+            key={page}
             custom={dir}
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -28 }}
             animate={{ opacity: 1, x: 0 }}
@@ -276,6 +280,7 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
               })}
             </div>
           </motion.div>
+          )}
         </AnimatePresence>
       </div>
 
