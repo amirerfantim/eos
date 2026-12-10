@@ -72,10 +72,18 @@ def _daily_stats(
 def _weekly_stats(
     counts: dict[dt.date, int], today: dt.date, target: int
 ) -> tuple[bool, int, int, int]:
-    # Sum each week's counts, keyed by the week's Monday.
+    # Sum each week's counts, keyed by the week's Monday. Only days up to
+    # `today` count: viewing a past day shows the week as it stood *then*, not
+    # credit from later days of that same week.
+    # (`all_weeks` keeps every day, for the all-time best streak — same as the
+    # daily path, which also judges `best` over all data.)
     by_week: dict[dt.date, int] = {}
+    all_weeks: dict[dt.date, int] = {}
     for day, c in counts.items():
-        by_week[_week_start(day)] = by_week.get(_week_start(day), 0) + c
+        week = _week_start(day)
+        all_weeks[week] = all_weeks.get(week, 0) + c
+        if day <= today:
+            by_week[week] = by_week.get(week, 0) + c
 
     this_week = _week_start(today)
     count_today = by_week.get(this_week, 0)
@@ -90,7 +98,7 @@ def _weekly_stats(
         current += 1
         cursor -= dt.timedelta(weeks=1)
 
-    met_weeks = sorted(w for w, total in by_week.items() if total >= target)
+    met_weeks = sorted(w for w, total in all_weeks.items() if total >= target)
     best = _longest_run(met_weeks, dt.timedelta(weeks=1))
 
     return done_today, count_today, current, best
