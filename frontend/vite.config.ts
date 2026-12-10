@@ -31,6 +31,12 @@ export default defineConfig({
       devOptions: { enabled: true },
     }),
   ],
+  // `vite preview` (used by the e2e tests) proxies /api the same way.
+  preview: {
+    proxy: {
+      '/api': { target: proxyTarget, changeOrigin: true },
+    },
+  },
   server: {
     host: true, // listen on 0.0.0.0 so the Docker container is reachable
     port: 5173,

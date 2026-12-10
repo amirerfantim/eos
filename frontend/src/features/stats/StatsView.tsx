@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { HabitStats, PeriodRate, RateSeries, StatsOverview } from '../../api/types'
 import { listContainer, listItem, overlay } from '../../lib/motion'
+import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
 import { RateBars, YearMonths, type BarDatum } from './charts'
 import { pct } from './format'
@@ -25,6 +26,9 @@ interface Props {
 }
 
 export function StatsView({ open, onClose }: Props) {
+  // Lock follows `open`, not the sheet's mount: it releases the moment the
+  // user closes, even before the exit animation ends.
+  useScrollLock(open)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -39,8 +43,10 @@ export function StatsView({ open, onClose }: Props) {
 }
 
 function Sheet({ onClose }: { onClose: () => void }) {
-  const { data, isLoading, isError } = useStats(true)
-  useScrollLock(true)
+  const query = useStats(true)
+  // Content is frozen while closing (see lib/presence).
+  const { data, isLoading, isError } = useFrozenWhileExiting(query)
+  const exiting = useExitingPointerStyle()
 
   return (
     <motion.div
@@ -51,6 +57,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
       exit="exit"
       role="dialog"
       aria-label="Statistics"
+      style={exiting}
     >
       <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
       <motion.div

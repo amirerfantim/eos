@@ -33,7 +33,9 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      # Repo root: the frontend's lockfile is the workspace one at the root.
+      context: .
+      dockerfile: frontend/Dockerfile
       target: prod
     restart: unless-stopped
     depends_on:

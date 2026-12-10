@@ -13,13 +13,14 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       target: dev
     environment:
       - VITE_PROXY_TARGET=http://backend:8000
     volumes:
-      - ./frontend:/app         # live source for HMR
-      - /app/node_modules       # keep container's installed deps
+      - ./frontend:/repo/frontend           # live source for HMR
+      - /repo/frontend/node_modules         # keep container's installed deps
     ports: !override
       - "5173:5173"
     command: ["pnpm", "dev", "--host", "0.0.0.0"]

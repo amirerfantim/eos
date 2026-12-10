@@ -1,0 +1,11 @@
+# Root build context (frontend image). Keep it small: only what the frontend
+# Dockerfile copies matters.
+.git
+**/node_modules
+**/dist
+**/.vite
+backend
+docs
+frontend/pnpm-lock.yaml
+frontend/test-results
+frontend/playwright-report
