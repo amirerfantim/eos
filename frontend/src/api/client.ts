@@ -2,7 +2,7 @@
 // Base URL comes from VITE_API_URL; in dev it defaults to '/api/v1', which the
 // Vite dev server proxies to the backend (see vite.config.ts).
 
-import type { AppSettings, DayCount, DaySummary, Habit, HabitCreate, HabitUpdate } from './types'
+import type { AppSettings, DayCount, DaySummary, Habit, HabitCreate, HabitUpdate, StatsOverview } from './types'
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1'
 
@@ -83,6 +83,9 @@ export const api = {
     const qs = q.toString()
     return request<DayCount[]>(`/habits/${habitId}/completions${qs ? `?${qs}` : ''}`)
   },
+
+  /** Rates over time, weekdays, totals/records, and a year of day rates. */
+  getStats: () => request<StatsOverview>('/stats'),
 
   getSettings: () => request<AppSettings>('/settings'),
 

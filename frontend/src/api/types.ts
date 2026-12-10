@@ -61,3 +61,48 @@ export interface DayCount {
   date: string // 'YYYY-MM-DD'
   count: number
 }
+
+// ---- statistics (GET /stats) — rates are 0..1, or null when there's no data
+
+export interface PeriodRate {
+  start: string // week's Monday or month's 1st
+  rate: number | null
+}
+
+export interface WeekdayRate {
+  weekday: number // 0 = Monday … 6 = Sunday
+  rate: number | null
+  days: number
+}
+
+export interface RateSeries {
+  rate_30d: number | null
+  rate_all: number | null
+  weekly: PeriodRate[]
+  monthly: PeriodRate[]
+  weekdays: WeekdayRate[] | null // null for a weekly-goal habit
+}
+
+export interface HabitStats extends RateSeries {
+  id: string
+  name: string
+  icon: string
+  color: string
+  target: number
+  period: GoalPeriod
+  unit: string | null
+  archived_at: string | null
+  started_on: string
+  total_count: number
+  met: number
+  current_streak: number
+  best_streak: number
+  best_month: { month: string; met: number } | null
+}
+
+export interface StatsOverview {
+  today: string
+  overall: RateSeries
+  year: { date: string; rate: number | null }[]
+  habits: HabitStats[]
+}

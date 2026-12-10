@@ -28,6 +28,7 @@ from sqlmodel import SQLModel
 import app.models  # noqa: F401 — registers tables on SQLModel.metadata
 from app.core.db import get_session
 from app.features.habits import router as habits_router
+from app.features.stats import router as stats_router
 from app.main import app
 
 # A Thursday, mid ISO week (Mon 2026-12-07 … Sun 2026-12-13).
@@ -98,6 +99,7 @@ def session_factory(engine):
 def today(monkeypatch) -> dt.date:
     """Pin the server's notion of 'today' to TODAY."""
     monkeypatch.setattr(habits_router, "today_in", lambda _tz: TODAY)
+    monkeypatch.setattr(stats_router, "today_in", lambda _tz: TODAY)
     return TODAY
 
 

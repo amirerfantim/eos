@@ -2,7 +2,7 @@
 // button. Owns the create/edit sheet and per-habit completion bursts.
 
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, ChevronRight, CornerUpLeft, Plus, RotateCcw } from 'lucide-react'
+import { Archive, BarChart3, ChevronRight, CornerUpLeft, Plus, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -14,6 +14,7 @@ import { DateStrip } from './DateStrip'
 import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
+import { StatsView } from '../stats/StatsView'
 import { HabitDetailView } from '../habits/HabitDetailView'
 import {
   useArchiveHabit,
@@ -39,6 +40,7 @@ export function TodayView() {
   const restoreHabit = useRestoreHabit()
   const { data: archived = [] } = useArchivedHabits()
   const [archiveOpen, setArchiveOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
   const { preview, commit } = useSetCount(selectedDate)
   const reorder = useReorderHabits()
 
@@ -196,9 +198,21 @@ export function TodayView() {
             </AnimatePresence>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-none items-center gap-2.5">
           {activeTotal > 0 && <ProgressRing value={progress} />}
-          <ThemeToggle />
+          <div className="flex flex-col gap-2">
+            <ThemeToggle />
+            <motion.button
+              aria-label="Statistics"
+              title="Statistics"
+              whileTap={{ scale: 0.92 }}
+              onClick={() => setStatsOpen(true)}
+              className="grid h-10 w-10 place-items-center rounded-full border text-ink"
+              style={{ background: 'var(--surface)', borderColor: 'var(--line)' }}
+            >
+              <BarChart3 size={17} />
+            </motion.button>
+          </div>
         </div>
       </header>
 
@@ -333,6 +347,8 @@ export function TodayView() {
         }}
         onRestore={(h) => restoreHabit.mutate(h.id)}
       />
+
+      <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
 
       <ArchivedView
         open={archiveOpen}
