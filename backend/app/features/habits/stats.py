@@ -109,7 +109,7 @@ def _longest_run(ordered: list[dt.date], step: dt.timedelta) -> int:
     if not ordered:
         return 0
     run = best = 1
-    for prev, cur in zip(ordered, ordered[1:]):
+    for prev, cur in zip(ordered, ordered[1:], strict=False):
         run = run + 1 if cur - prev == step else 1
         best = max(best, run)
     return best

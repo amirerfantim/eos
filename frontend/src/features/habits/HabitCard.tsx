@@ -161,7 +161,8 @@ export function HabitCard({
     if (swiping.current) {
       swiping.current = false
       lastDragEnd.current = Date.now()
-      x.get() < OPEN_X * 0.4 ? openDrawer() : closeDrawer()
+      if (x.get() < OPEN_X * 0.4) openDrawer()
+      else closeDrawer()
     }
     pressStart.current = null // origin no longer needed once the gesture ends
   }, [x, openDrawer, closeDrawer])

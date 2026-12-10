@@ -1,9 +1,12 @@
 # ---- deps + source ----
 FROM node:22-alpine AS base
 WORKDIR /app
-RUN corepack enable
-COPY package.json ./
-RUN pnpm install
+# Same pnpm as local dev and CI (lockfile format must match).
+RUN corepack enable && corepack prepare pnpm@12.28.0 --activate
+# The lockfile pins every package; --frozen-lockfile fails the build rather
+# than silently resolving newer versions.
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY . .
 
 # ---- dev: vite dev server with HMR (source bind-mounted by compose) ----

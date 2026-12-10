@@ -53,7 +53,9 @@ class Completion(SQLModel, table=True):
     constraint makes marking idempotent and prevents duplicates.
     """
 
-    __table_args__ = (UniqueConstraint("habit_id", "date", name="uq_completion_habit_date"),)
+    __table_args__ = (
+        UniqueConstraint("habit_id", "date", name="uq_completion_habit_date"),
+    )
 
     id: str = Field(default_factory=_uuid, primary_key=True)
     habit_id: str = Field(foreign_key="habit.id", index=True)

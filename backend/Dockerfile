@@ -8,7 +8,7 @@ WORKDIR /app
 # Copy source and install the package + its runtime dependencies.
 # (asyncpg / pydantic-core ship wheels, so no compiler toolchain is needed.)
 COPY . .
-RUN pip install --upgrade pip && pip install .
+RUN pip install --upgrade pip && pip install -c constraints.txt .
 
 RUN chmod +x /app/docker-entrypoint.sh
 EXPOSE 8000
@@ -19,4 +19,4 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 # ---- dev: adds dev tooling + editable install for hot reload -------------
 FROM base AS dev
-RUN pip install -e ".[dev]"
+RUN pip install -c constraints.txt -e ".[dev]"
