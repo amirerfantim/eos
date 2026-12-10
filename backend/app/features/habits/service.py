@@ -23,6 +23,37 @@ async def list_habits(session: AsyncSession) -> list[Habit]:
     return list(result.scalars().all())
 
 
+def active_on(habit: Habit, day: dt.date) -> bool:
+    """Whether a habit belongs to `day`: not archived, or archived after it.
+
+    (Start date is a separate rule — a habit shows before its start so it can
+    be backfilled, but only counts toward rates once started.)
+    """
+    return habit.archived_at is None or day < habit.archived_at.date()
+
+
+async def set_archived(
+    session: AsyncSession, habit: Habit, on: dt.date | None
+) -> Habit:
+    """Archive a habit as of local day `on`, or restore it (`on=None`).
+
+    Archiving an already-archived habit keeps its original archive day. A
+    restored habit goes to the end of the list (its old slot may be long gone
+    after other reorders).
+    """
+    if on is None:
+        if habit.archived_at is not None:
+            max_order = await session.scalar(select(func.max(Habit.order)))
+            habit.order = (max_order or 0) + 1
+        habit.archived_at = None
+    elif habit.archived_at is None:
+        habit.archived_at = dt.datetime.combine(on, dt.time.min, tzinfo=dt.UTC)
+    session.add(habit)
+    await session.commit()
+    await session.refresh(habit)
+    return habit
+
+
 async def get_habit(session: AsyncSession, habit_id: str) -> Habit | None:
     """Return one habit by id, or None if it doesn't exist."""
     return await session.get(Habit, habit_id)
@@ -108,6 +139,6 @@ async def reorder_habits(session: AsyncSession, data: HabitReorder) -> None:
 
 
 async def delete_habit(session: AsyncSession, habit: Habit) -> None:
-    """Delete a habit (its completions cascade away)."""
+    """Delete a habit forever (its completions cascade away)."""
     await session.delete(habit)
     await session.commit()
