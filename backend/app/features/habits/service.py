@@ -66,7 +66,7 @@ async def update_habit(
     fields = data.model_dump(exclude_unset=True)
     started_on = fields.pop("started_on", None)
     if started_on is not None:
-        habit.created_at = dt.datetime.combine(started_on, dt.time.min)
+        habit.created_at = dt.datetime.combine(started_on, dt.time.min, tzinfo=dt.UTC)
         await session.execute(
             delete(Completion).where(
                 and_(Completion.habit_id == habit.id, Completion.date < started_on)

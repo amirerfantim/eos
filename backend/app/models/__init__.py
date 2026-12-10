@@ -26,7 +26,7 @@ class Habit(SQLModel, table=True):
     color: str  # hex string, e.g. "#f59e0b" — drives the card's glow/gradient
     icon: str  # emoji, e.g. "💧"
     order: int = Field(default=0, index=True)  # manual sort position
-    created_at: dt.datetime = Field(default_factory=dt.datetime.utcnow)
+    created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
 
     # Goal: complete the habit `target` times per `period`. target=1/day is the
     # classic binary "done today". `unit` is a display label for the count

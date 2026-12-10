@@ -24,7 +24,7 @@ async def set_count(
     if count > 0:
         habit = await session.get(Habit, habit_id)
         if habit is not None and day < habit.created_at.date():
-            habit.created_at = dt.datetime.combine(day, dt.time.min)
+            habit.created_at = dt.datetime.combine(day, dt.time.min, tzinfo=dt.UTC)
             session.add(habit)
             await session.commit()
 
