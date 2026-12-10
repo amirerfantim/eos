@@ -18,6 +18,7 @@ export interface HabitIn {
   target?: number
   period?: 'day' | 'week'
   unit?: string | null
+  days?: number[]
 }
 
 export async function api(): Promise<APIRequestContext> {

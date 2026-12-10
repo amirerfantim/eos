@@ -8,7 +8,11 @@ docker compose exec -T db psql -U eos -d eos -tc \
   "SELECT 1 FROM pg_database WHERE datname='eos_e2e'" | grep -q 1 \
   || docker compose exec -T db psql -U eos -d eos -c "CREATE DATABASE eos_e2e"
 docker rm -f eos-e2e-api >/dev/null 2>&1 || true
+# Mount the current source so the tests always hit today's code (the built
+# image bakes in whatever code it was built with). The entrypoint applies the
+# migrations to eos_e2e first.
 docker compose run -d --rm --name eos-e2e-api -p 8011:8000 \
+  -v "$PWD/backend:/app" \
   -e DATABASE_URL=postgresql+asyncpg://eos:eos@db:5432/eos_e2e \
   backend uvicorn app.main:app --host 0.0.0.0 --port 8000 >/dev/null
 for i in $(seq 1 30); do

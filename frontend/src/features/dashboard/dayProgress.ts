@@ -17,8 +17,8 @@ export interface DayProgress {
 
 export function dayProgress(habits: Habit[], day: string): DayProgress {
   // A habit shows before its start day (so it can be backfilled) but only
-  // counts once started.
-  const counted = habits.filter((h) => dateOnly(h.created_at) <= day)
+  // counts once started — and not on its rest days (unscheduled weekdays).
+  const counted = habits.filter((h) => dateOnly(h.created_at) <= day && h.scheduled_today !== false)
   const done = counted.filter((h) => h.done_today).length
   // Partial credit: each step toward a counted goal moves the ring (3 of 5 →
   // 0.6 of that habit), capped at 1 so overshooting can't inflate it.

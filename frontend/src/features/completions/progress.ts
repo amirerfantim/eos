@@ -32,14 +32,23 @@ export function fraction(count: number, target: number): number {
   return Math.min(1, count / Math.max(1, target))
 }
 
-/** Met periods — days (daily goal) or weeks (weekly goal) — optionally limited
- *  to those dated within `prefix` (e.g. '2026-12' for this month). A week is
- *  dated by its Thursday, the ISO rule, so it belongs to the month holding
- *  most of its days. */
-export function metPeriods(days: DayCount[], target: number, period: Period, prefix = ''): number {
+/** Met periods — scheduled days (daily goal) or weeks (weekly goal) —
+ *  optionally limited to those dated within `prefix` (e.g. '2026-12' for this
+ *  month). A week is dated by its Thursday, the ISO rule, so it belongs to the
+ *  month holding most of its days. A daily goal done on a rest day (a weekday
+ *  outside `schedule`, 0 = Mon) isn't a met goal — same rule as the backend. */
+export function metPeriods(
+  days: DayCount[],
+  target: number,
+  period: Period,
+  prefix = '',
+  schedule: number[] = [0, 1, 2, 3, 4, 5, 6],
+): number {
   const entries =
     period === 'week'
       ? [...weekTotals(days)].map(([monday, c]) => [isoDate(addDays(parseISO(monday), 3)), c] as const)
-      : days.map((d) => [d.date, d.count] as const)
+      : days
+          .filter((d) => schedule.includes((parseISO(d.date).getDay() + 6) % 7))
+          .map((d) => [d.date, d.count] as const)
   return entries.filter(([k, c]) => c >= target && k.startsWith(prefix)).length
 }

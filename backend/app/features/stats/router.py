@@ -77,6 +77,7 @@ async def stats_overview(session: SessionDep) -> StatsOverview:
             target=h.target,
             period=h.period,
             counts=grouped.get(h.id, {}),
+            days=h.days,
         )
         for h in habits
     }
@@ -104,7 +105,7 @@ async def stats_overview(session: SessionDep) -> StatsOverview:
         met = calc.met_periods(d)
         best = calc.best_month(met)
         _, _, current, best_streak = streaks.compute_stats(
-            d.counts, today, h.target, h.period
+            d.counts, today, h.target, h.period, h.days
         )
         series = _series([done[h.id]], today, with_weekdays=h.period == "day")
         per_habit.append(

@@ -17,6 +17,10 @@ export interface Habit {
   target: number
   period: GoalPeriod
   unit: string | null
+  /** Scheduled weekdays for a daily goal (0 = Mon … 6 = Sun); others are rest days. */
+  days: number[]
+  /** false on a daily goal's rest day (for the day the list was fetched for) */
+  scheduled_today: boolean
   done_today: boolean // current period's target met
   count_today: number // progress within the current period
   current_streak: number
@@ -30,6 +34,7 @@ export interface HabitCreate {
   target: number
   period: GoalPeriod
   unit: string | null
+  days?: number[]
 }
 
 export interface HabitUpdate {
@@ -40,6 +45,7 @@ export interface HabitUpdate {
   period?: GoalPeriod
   unit?: string | null
   order?: number
+  days?: number[]
   /** Moves the habit's start date ('YYYY-MM-DD'); maps onto `created_at`. */
   started_on?: string
 }

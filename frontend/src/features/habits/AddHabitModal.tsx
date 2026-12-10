@@ -10,7 +10,7 @@ import type { GoalPeriod, Habit, HabitCreate } from '../../api/types'
 import { WheelPicker } from '../../components/WheelPicker'
 import { overlay, sheet } from '../../lib/motion'
 import { useScrollLock } from '../../lib/scrollLock'
-import { PRESET_COLORS, PRESET_ICONS, formatGoal } from './constants'
+import { ALL_DAYS, PRESET_COLORS, PRESET_ICONS, WEEKDAY_LONG, WEEKDAY_SHORT, formatGoal } from './constants'
 
 // Goal amounts offered on the wheel.
 const TARGET_VALUES = Array.from({ length: 99 }, (_, i) => i + 1)
@@ -40,6 +40,7 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
   const [target, setTarget] = useState(1)
   const [period, setPeriod] = useState<GoalPeriod>('day')
   const [unit, setUnit] = useState('')
+  const [days, setDays] = useState<number[]>(ALL_DAYS)
   const [pickerOpen, setPickerOpen] = useState(false)
 
   // Seed fields when opening.
@@ -51,6 +52,7 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
     setTarget(editing?.target ?? 1)
     setPeriod(editing?.period ?? 'day')
     setUnit(editing?.unit ?? '')
+    setDays(editing?.days?.length ? editing.days : ALL_DAYS)
     setPickerOpen(false)
   }, [open, editing])
 
@@ -63,10 +65,22 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
   }, [open, onClose])
 
   const canSave = name.trim().length > 0
+  // Toggle a weekday; the last scheduled day can't be removed.
+  const toggleDay = (d: number) =>
+    setDays((cur) => (cur.includes(d) ? (cur.length > 1 ? cur.filter((x) => x !== d) : cur) : [...cur, d].sort()))
+  const sameDays = (a: number[]) => a.length === days.length && a.every((d) => days.includes(d))
 
   const submit = () => {
     if (!canSave) return
-    onSubmit({ name: name.trim(), icon, color, target, period, unit: unit.trim() || null })
+    onSubmit({
+      name: name.trim(),
+      icon,
+      color,
+      target,
+      period,
+      unit: unit.trim() || null,
+      days: period === 'day' ? days : ALL_DAYS,
+    })
   }
 
   // Guard against a missing container (can happen during HMR hot-swaps).
@@ -279,9 +293,66 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
                   style={{ borderColor: 'var(--line)' }}
                 />
               </div>
+              {/* weekday schedule — daily goals only; other days are rest days */}
+              <AnimatePresence initial={false}>
+                {period === 'day' && (
+                  <motion.div
+                    key="days"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="nums text-[0.66rem] uppercase tracking-[0.16em] text-muted">Days</span>
+                      <div className="flex gap-1.5">
+                        {([['Every day', ALL_DAYS], ['Weekdays', [0, 1, 2, 3, 4]]] as const).map(([label, preset]) => (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => setDays([...preset])}
+                            aria-pressed={sameDays([...preset])}
+                            className="rounded-full px-2.5 py-1 text-[0.7rem] font-medium transition-colors"
+                            style={{
+                              color: sameDays([...preset]) ? 'var(--ink)' : 'var(--ink-muted)',
+                              background: sameDays([...preset]) ? `color-mix(in srgb, ${color} 18%, var(--surface))` : 'transparent',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-2 grid grid-cols-7 gap-1.5" role="group" aria-label="Scheduled days">
+                      {WEEKDAY_SHORT.map((label, d) => {
+                        const on = days.includes(d)
+                        return (
+                          <motion.button
+                            key={label}
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            onClick={() => toggleDay(d)}
+                            aria-pressed={on}
+                            aria-label={WEEKDAY_LONG[d]}
+                            className="nums h-9 rounded-xl border text-[0.72rem] font-semibold transition-colors"
+                            style={{
+                              borderColor: on ? color : 'var(--line)',
+                              background: on ? `color-mix(in srgb, ${color} 22%, var(--surface))` : 'transparent',
+                              color: on ? 'var(--ink)' : 'var(--ink-muted)',
+                            }}
+                          >
+                            {label.slice(0, 2)}
+                          </motion.button>
+                        )
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               {/* live summary */}
               <div className="mt-3 text-center text-sm text-muted">
-                <span style={{ color }}>{icon}</span> {formatGoal(target, period, unit.trim() || null)}
+                <span style={{ color }}>{icon}</span> {formatGoal(target, period, unit.trim() || null, days)}
               </div>
             </div>
 

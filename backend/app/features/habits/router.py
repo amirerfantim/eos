@@ -29,15 +29,23 @@ def _with_stats(
 ) -> HabitWithStats:
     """Combine a habit row with its computed streak/progress stats."""
     done_today, count_today, current, best = stats.compute_stats(
-        counts, today, habit.target, habit.period
+        counts, today, habit.target, habit.period, habit.days
     )
+    fields = habit.model_dump()
+    fields["days"] = stats.days_to_list(habit.days)
     return HabitWithStats(
-        **habit.model_dump(),
+        **fields,
+        scheduled_today=counts_on(habit, today),
         done_today=done_today,
         count_today=count_today,
         current_streak=current,
         best_streak=best,
     )
+
+
+def counts_on(habit: Habit, day: dt.date) -> bool:
+    """Whether `day` is a scheduled day for the habit (weekly goals: always)."""
+    return habit.period == "week" or stats.is_scheduled(habit.days, day)
 
 
 async def _today(session: SessionDep) -> dt.date:
@@ -121,13 +129,15 @@ async def day_summaries(
         existing = [
             h
             for h in habits
-            if h.created_at.date() <= day and service.active_on(h, day)
+            if h.created_at.date() <= day
+            and service.active_on(h, day)
+            and counts_on(h, day)  # rest days don't count toward a day's rate
         ]
         done = 0
         progress = 0.0
         for h in existing:
             met, count, _, _ = stats.compute_stats(
-                grouped.get(h.id, {}), day, h.target, h.period
+                grouped.get(h.id, {}), day, h.target, h.period, h.days
             )
             done += met
             progress += stats.goal_fraction(met, count, h.target)

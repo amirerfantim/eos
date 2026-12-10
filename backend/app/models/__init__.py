@@ -38,6 +38,9 @@ class Habit(SQLModel, table=True):
     target: int = Field(default=1)
     period: str = Field(default="day")  # "day" | "week"
     unit: str | None = Field(default=None)
+    # Daily goals only: which weekdays are scheduled, as a Mon=bit0 … Sun=bit6
+    # mask (127 = every day). Other days are rest days (see habits/stats.py).
+    days: int = Field(default=127)
 
     # Deleting a habit removes its completion history (cascade).
     completions: list["Completion"] = Relationship(

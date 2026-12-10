@@ -7,7 +7,7 @@ independently of storage (e.g. computed stats fields that aren't columns).
 import datetime as dt
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from sqlmodel import SQLModel
 
 
@@ -22,6 +22,23 @@ class HabitBase(SQLModel):
     target: int = Field(default=1, ge=1, le=999)
     period: Literal["day", "week"] = "day"
     unit: str | None = Field(default=None, max_length=24)
+    # Scheduled weekdays for a daily goal, 0 = Monday … 6 = Sunday (default:
+    # every day). Ignored for weekly goals (always every day).
+    days: list[int] = Field(default_factory=lambda: list(range(7)), min_length=1)
+
+    @field_validator("days")
+    @classmethod
+    def _valid_days(cls, v: list[int]) -> list[int]:
+        return _check_days(v)
+
+
+def _check_days(v: list[int]) -> list[int]:
+    if any(d < 0 or d > 6 for d in v):
+        raise ValueError("days must be weekday numbers 0 (Mon) … 6 (Sun)")
+    out = sorted(set(v))
+    if not out:
+        raise ValueError("at least one day must be scheduled")
+    return out
 
 
 class HabitCreate(HabitBase):
@@ -44,10 +61,16 @@ class HabitUpdate(SQLModel):
     period: Literal["day", "week"] | None = None
     unit: str | None = Field(default=None, max_length=24)
     order: int | None = None
+    days: list[int] | None = Field(default=None, min_length=1)
     # Moves the habit's start date directly (see habits.service.update_habit).
     # Can't be in the future. Moving it forward drops any completions logged
     # before the new date, since a habit can't have progress before it started.
     started_on: dt.date | None = None
+
+    @field_validator("days")
+    @classmethod
+    def _valid_days(cls, v: list[int] | None) -> list[int] | None:
+        return None if v is None else _check_days(v)
 
 
 class HabitWithStats(HabitBase):
@@ -57,6 +80,7 @@ class HabitWithStats(HabitBase):
     order: int
     created_at: dt.datetime
     archived_at: dt.datetime | None = None  # set → archived from that day on
+    scheduled_today: bool = True  # False on a daily goal's rest day
     done_today: bool  # current period's target met
     count_today: int  # progress within the current period (day or week)
     current_streak: int

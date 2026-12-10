@@ -49,7 +49,8 @@ test('archived habit keeps its history, is read-only, and can be restored or del
   await expect(sheet.getByRole('button', { name: 'Confirm: delete Gone forever' })).toBeVisible()
   await sheet.getByRole('button', { name: 'Confirm: delete Gone forever' }).click()
   await expect(sheet.getByText('Nothing archived.')).toBeVisible()
-  expect(await listArchived(ctx)).toEqual([])
+  // The sheet updates optimistically; wait for the server to catch up.
+  await expect.poll(async () => (await listArchived(ctx)).length).toBe(0)
   void keep
 })
 
