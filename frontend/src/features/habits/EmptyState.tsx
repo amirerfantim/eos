@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 
-export function EmptyState({ onAdd }: { onAdd: () => void }) {
+/** `archived` > 0 → everything is archived, not a brand-new user. */
+export function EmptyState({ onAdd, archived = 0 }: { onAdd: () => void; archived?: number }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -16,9 +17,11 @@ export function EmptyState({ onAdd }: { onAdd: () => void }) {
         transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
       />
       <div>
-        <div className="font-display text-lg">No habits yet</div>
+        <div className="font-display text-lg">{archived > 0 ? 'No active habits' : 'No habits yet'}</div>
         <p className="mt-1 max-w-xs text-sm text-muted">
-          Add your first habit and start keeping your light alive, one day at a time.
+          {archived > 0
+            ? 'Your archived habits keep their history. Restore one below, or start something new.'
+            : 'Add your first habit and start keeping your light alive, one day at a time.'}
         </p>
       </div>
       <button

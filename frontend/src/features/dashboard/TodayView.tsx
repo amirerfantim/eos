@@ -226,7 +226,7 @@ export function TodayView() {
             Couldn’t reach the server. Is the backend running?
           </div>
         )}
-        {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} />}
+        {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} archived={archived.length} />}
         {total > 0 && (
           <Reorder.Group
             as="div"
@@ -295,8 +295,9 @@ export function TodayView() {
         </motion.button>
       )}
 
-      {/* date timeline — docked at the bottom, travels the whole screen in time */}
-      {total > 0 && (
+      {/* date timeline — docked at the bottom, travels the whole screen in time.
+          Kept when everything is archived: past days still hold their history. */}
+      {(total > 0 || archived.length > 0) && (
         <div
           className="fixed inset-x-0 bottom-0 z-30"
           style={{
