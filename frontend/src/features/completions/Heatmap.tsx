@@ -12,7 +12,7 @@
 // wipe partial progress.
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Minus, NotebookPen, Plus, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DayCount } from '../../api/types'
 import { addDays, isoDate, parseISO, prettyDate, startOfISOWeek } from '../../lib/date'
@@ -33,6 +33,10 @@ interface Props {
   earliest: Date
   /** view only (archived habits): cells show progress but don't edit */
   readOnly?: boolean
+  /** days that have a note — drawn with a small dot */
+  noted?: Set<string>
+  /** open the note composer for a day (from the day editor) */
+  onNote?: (date: string) => void
   onSet: (date: string, count: number) => void
 }
 
@@ -53,7 +57,7 @@ function fit(width: number) {
   return { weeks, cell }
 }
 
-export function Heatmap({ days, today, target, period, unit, schedule, color, earliest, readOnly = false, onSet }: Props) {
+export function Heatmap({ days, today, target, period, unit, schedule, color, earliest, readOnly = false, noted, onNote, onSet }: Props) {
   const reduce = useReducedMotion()
   const binary = target === 1
   const weekly = period === 'week'
@@ -243,7 +247,7 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
                       const rest = isRest(date)
                       const label = `${prettyDate(date)} — ${
                         binary ? (count > 0 ? 'done' : 'not done') : weekly ? `${count} ${unitLabel} (goal ${target} a week)` : `${count} of ${target}`
-                      }${rest ? ', rest day' : ''}`
+                      }${rest ? ', rest day' : ''}${noted?.has(iso) ? ', has a note' : ''}`
                       return (
                         <motion.button
                           key={iso}
@@ -265,7 +269,16 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
                             outline: isSel ? `2px solid ${color}` : iso === todayStr ? '1.5px solid var(--ink-muted)' : 'none',
                             outlineOffset: isSel ? 1.5 : 1,
                           }}
-                        />
+                        >
+                          {noted?.has(iso) && (
+                            // a note on this day
+                            <span
+                              aria-hidden
+                              className="absolute right-[2px] top-[2px] rounded-full"
+                              style={{ width: 4, height: 4, background: 'var(--ink)', boxShadow: '0 0 0 1px var(--surface)' }}
+                            />
+                          )}
+                        </motion.button>
                       )
                     })}
                     {/* weekly goals: the week's verdict under its column */}
@@ -305,39 +318,51 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
             transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
             className="overflow-hidden"
           >
+            {/* Two rows so nothing gets squeezed on a phone: the day on top,
+                the controls below. */}
             <div
-              className="mt-3 flex items-center gap-2 rounded-2xl border p-2.5 pl-3.5"
+              className="mt-3 rounded-2xl border p-2.5 pl-3.5"
               style={{ background: 'var(--surface-2)', borderColor: `color-mix(in srgb, ${color} 35%, var(--line))` }}
             >
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold text-ink">
-                  {parseISO(sel).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className="text-sm font-semibold text-ink">
+                    {parseISO(sel).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                  </span>
+                  <span className="nums ml-2 text-[0.7rem] text-muted">
+                    {weekly ? `week ${selWeek}/${target}${selWeek >= target ? ' ✓' : ''}` : selCount >= target ? 'goal met' : `${unitLabel}`}
+                  </span>
                 </div>
-                <div className="nums truncate text-[0.7rem] text-muted">
-                  {weekly ? `week ${selWeek}/${target}${selWeek >= target ? ' ✓' : ''}` : selCount >= target ? 'goal met' : `${unitLabel}`}
-                </div>
-              </div>
-              <EditBtn label={`One less on ${selShort}`} disabled={selCount <= 0} onClick={() => setDay(sel, current(sel) - 1)}>
-                <Minus size={15} />
-              </EditBtn>
-              <div className="nums min-w-[3.4rem] text-center text-sm font-semibold tabular-nums" aria-live="polite">
-                <span style={{ color: !weekly && selCount >= target ? color : 'var(--ink)' }}>{selCount}</span>
-                <span className="text-muted">/{target}</span>
-              </div>
-              <EditBtn label={`One more on ${selShort}`} disabled={selCount >= 999} onClick={() => setDay(sel, current(sel) + 1)} color={color}>
-                <Plus size={15} />
-              </EditBtn>
-              {!weekly && (
-                <EditBtn
-                  label={selCount >= target ? `Clear ${selShort}` : `Fill ${selShort} to goal`}
-                  onClick={() => setDay(sel, current(sel) >= target ? 0 : target)}
-                >
-                  {selCount >= target ? <X size={15} /> : <Check size={15} />}
+                <EditBtn label="Close editor" onClick={() => setSelected(null)} subtle>
+                  <X size={14} />
                 </EditBtn>
-              )}
-              <EditBtn label="Close editor" onClick={() => setSelected(null)} subtle>
-                <X size={14} />
-              </EditBtn>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <EditBtn label={`One less on ${selShort}`} disabled={selCount <= 0} onClick={() => setDay(sel, current(sel) - 1)}>
+                  <Minus size={15} />
+                </EditBtn>
+                <div className="nums min-w-[3.4rem] text-center text-sm font-semibold tabular-nums" aria-live="polite">
+                  <span style={{ color: !weekly && selCount >= target ? color : 'var(--ink)' }}>{selCount}</span>
+                  <span className="text-muted">/{target}</span>
+                </div>
+                <EditBtn label={`One more on ${selShort}`} disabled={selCount >= 999} onClick={() => setDay(sel, current(sel) + 1)} color={color}>
+                  <Plus size={15} />
+                </EditBtn>
+                <span className="flex-1" />
+                {!weekly && (
+                  <EditBtn
+                    label={selCount >= target ? `Clear ${selShort}` : `Fill ${selShort} to goal`}
+                    onClick={() => setDay(sel, current(sel) >= target ? 0 : target)}
+                  >
+                    {selCount >= target ? <X size={15} /> : <Check size={15} />}
+                  </EditBtn>
+                )}
+                {onNote && (
+                  <EditBtn label={`Note for ${selShort}`} onClick={() => onNote(sel)}>
+                    <NotebookPen size={15} />
+                  </EditBtn>
+                )}
+              </div>
             </div>
           </motion.div>
         )}

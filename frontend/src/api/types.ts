@@ -112,3 +112,9 @@ export interface StatsOverview {
   year: { date: string; rate: number | null }[]
   habits: HabitStats[]
 }
+
+/** A short note on one habit's day. */
+export interface DayNote {
+  date: string // 'YYYY-MM-DD'
+  text: string
+}

@@ -14,7 +14,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ApiError } from '../../api/client'
 import type { Habit } from '../../api/types'
 import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '../../lib/date'
@@ -23,6 +23,8 @@ import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presenc
 import { useScrollLock } from '../../lib/scrollLock'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
+import { NotesPanel } from '../notes/NotesPanel'
+import { useNotes } from '../notes/queries'
 import { useCompletions, useSetDayCount } from '../completions/queries'
 import { formatGoal } from './constants'
 import { useUpdateHabit } from './queries'
@@ -63,6 +65,10 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
 
   const { data: liveDays = [] } = useCompletions(habit.id, from, to)
   const days = useFrozenWhileExiting(liveDays)
+  const { data: notes = [] } = useNotes(habit.id)
+  const noted = useMemo(() => new Set(notes.map((n) => n.date)), [notes])
+  // The heatmap's "Note" button → open the notes composer on that day.
+  const [noteDay, setNoteDay] = useState<{ date: string; nonce: number } | null>(null)
   const setDayCount = useSetDayCount(habit.id, from, to)
 
   // Count *met* periods (days for a daily goal, weeks for a weekly one), the
@@ -186,8 +192,15 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
             color={habit.color}
             earliest={earliest}
             readOnly={archived}
+            noted={noted}
+            onNote={archived ? undefined : (date) => setNoteDay({ date, nonce: Date.now() })}
             onSet={(date, count) => setDayCount.mutate({ date, count: Math.max(0, count) })}
           />
+        </div>
+
+        {/* notes */}
+        <div className="mt-7">
+          <NotesPanel habitId={habit.id} color={habit.color} readOnly={archived} requestDay={noteDay} />
         </div>
       </motion.div>
     </motion.div>
