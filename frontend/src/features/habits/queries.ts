@@ -21,6 +21,13 @@ import { todayISO } from '../../lib/date'
 export const habitKeys = {
   all: ['habits'] as const,
   on: (day: string) => ['habits', day] as const,
+  archived: ['habits', 'archived'] as const,
+}
+
+/** True for a per-day list key (`['habits', 'YYYY-MM-DD']`) on or after `day`. */
+function isDayKeyFrom(key: readonly unknown[], day: string): boolean {
+  const k = key[1]
+  return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= day
 }
 
 /** List habits with stats reckoned as of `on` (defaults to today). */
@@ -64,13 +71,68 @@ export function useUpdateHabit() {
   })
 }
 
+/** Archived habits (most recent first). Lives under the `['habits']` prefix so
+ *  every habit invalidation refreshes it too. */
+export function useArchivedHabits() {
+  return useQuery({
+    queryKey: habitKeys.archived,
+    queryFn: () => api.listArchived(),
+  })
+}
+
+/** After the habit set changes, refresh lists, the archive, rings, heatmaps. */
+function invalidateAfterSetChange(qc: QueryClient) {
+  invalidateHabits(qc) // every day's list + the archive (same prefix)
+  qc.invalidateQueries({ queryKey: ['day-summary'] })
+}
+
+/** Archive a habit — optimistic: it leaves the lists for today and later at
+ *  once (earlier days keep it; they were part of its history). */
+export function useArchiveHabit() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.archiveHabit(id),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: habitKeys.all })
+      const prev = qc.getQueriesData<Habit[]>({ queryKey: habitKeys.all })
+      const today = todayISO()
+      qc.setQueriesData<Habit[]>(
+        { queryKey: habitKeys.all, predicate: (q) => isDayKeyFrom(q.queryKey, today) },
+        (old) => old?.filter((h) => h.id !== id) ?? old,
+      )
+      return { prev }
+    },
+    onError: (_e, _id, ctx) => restore(qc, ctx?.prev),
+    onSettled: () => invalidateAfterSetChange(qc),
+  })
+}
+
+/** Restore an archived habit (also the Undo after archiving). */
+export function useRestoreHabit() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.restoreHabit(id),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: habitKeys.archived })
+      const prev = qc.getQueryData<Habit[]>(habitKeys.archived)
+      qc.setQueryData<Habit[]>(habitKeys.archived, (old) => old?.filter((h) => h.id !== id))
+      return { prev }
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(habitKeys.archived, ctx.prev)
+    },
+    onSettled: () => invalidateAfterSetChange(qc),
+  })
+}
+
+/** Delete a habit forever, history included (only offered from the archive). */
 export function useDeleteHabit() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.deleteHabit(id),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: habitKeys.all })
-      // Snapshot + drop the habit from every cached day.
+      // Snapshot + drop the habit from every cached list (days + archive).
       const prev = qc.getQueriesData<Habit[]>({ queryKey: habitKeys.all })
       qc.setQueriesData<Habit[]>({ queryKey: habitKeys.all }, (old) =>
         old?.filter((h) => h.id !== id) ?? old,
@@ -78,7 +140,10 @@ export function useDeleteHabit() {
       return { prev }
     },
     onError: (_e, _id, ctx) => restore(qc, ctx?.prev),
-    onSettled: () => invalidateHabits(qc),
+    onSettled: () => {
+      invalidateAfterSetChange(qc)
+      qc.invalidateQueries({ queryKey: ['completions'] })
+    },
   })
 }
 

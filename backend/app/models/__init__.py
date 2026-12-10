@@ -27,6 +27,10 @@ class Habit(SQLModel, table=True):
     icon: str  # emoji, e.g. "💧"
     order: int = Field(default=0, index=True)  # manual sort position
     created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
+    # Set when archived (that local day at UTC midnight); NULL = active. An
+    # archived habit leaves the list from that day on but keeps its history and
+    # still counts toward earlier days' rates.
+    archived_at: dt.datetime | None = Field(default=None)
 
     # Goal: complete the habit `target` times per `period`. target=1/day is the
     # classic binary "done today". `unit` is a display label for the count

@@ -29,6 +29,8 @@ interface Props {
   color: string
   /** earliest day with loaded data — paging stops here */
   earliest: Date
+  /** view only (archived habits): cells show progress but don't edit */
+  readOnly?: boolean
   onSet: (date: string, count: number) => void
 }
 
@@ -49,7 +51,7 @@ function fit(width: number) {
   return { weeks, cell }
 }
 
-export function Heatmap({ days, today, target, period, unit, color, earliest, onSet }: Props) {
+export function Heatmap({ days, today, target, period, unit, color, earliest, readOnly = false, onSet }: Props) {
   const reduce = useReducedMotion()
   const binary = target === 1
   const weekly = period === 'week'
@@ -134,6 +136,7 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, on
   }
 
   const tapDay = (iso: string) => {
+    if (readOnly) return
     if (binary) {
       setDay(iso, current(iso) > 0 ? 0 : 1)
       return
@@ -234,15 +237,15 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, on
                           aria-label={future ? prettyDate(date) : label}
                           aria-pressed={binary ? count > 0 : isSel}
                           title={future ? undefined : label}
-                          disabled={future}
+                          disabled={future || readOnly}
                           onClick={() => !future && tapDay(iso)}
-                          whileHover={future ? undefined : { scale: 1.18 }}
-                          whileTap={future ? undefined : { scale: 0.88 }}
+                          whileHover={future || readOnly ? undefined : { scale: 1.18 }}
+                          whileTap={future || readOnly ? undefined : { scale: 0.88 }}
                           className="relative rounded-[4px]"
                           style={{
                             width: cell,
                             height: cell,
-                            cursor: future ? 'default' : 'pointer',
+                            cursor: future || readOnly ? 'default' : 'pointer',
                             opacity: future ? 0.22 : 1,
                             ...cellStyle(count),
                             outline: isSel ? `2px solid ${color}` : iso === todayStr ? '1.5px solid var(--ink-muted)' : 'none',
@@ -333,7 +336,7 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, on
         ))}
         <span className="rounded-[3px]" style={{ width: 11, height: 11, background: doneBg }} />
         <span>{weekly ? 'More' : 'Met'}</span>
-        <span className="ml-auto">{binary ? 'Tap a day to toggle' : 'Tap a day to edit'}</span>
+        <span className="ml-auto">{readOnly ? 'Read-only' : binary ? 'Tap a day to toggle' : 'Tap a day to edit'}</span>
       </div>
     </div>
   )

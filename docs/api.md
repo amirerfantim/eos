@@ -19,8 +19,10 @@ habit. `unit` is a display label for the count (`null` → "times").
 rates from then on.
 
 ### `GET /habits?on=YYYY-MM-DD`
-All habits in display order, each with stats reckoned as of `on` (default:
-today). A weekly goal counts only the week's days up to `on`.
+Habits active on `on` (default: today) in display order, each with stats
+reckoned as of that day. A weekly goal counts only the week's days up to `on`.
+An archived habit is left out from its archive day on, but still listed on
+earlier days (with `archived_at` set).
 ```json
 [
   {
@@ -33,6 +35,7 @@ today). A weekly goal counts only the week's days up to `on`.
     "unit": "pages",
     "order": 0,
     "created_at": "2026-12-01T00:00:00Z",
+    "archived_at": null,     // set → archived from that day on
     "done_today": false,     // current period's target met
     "count_today": 3,        // progress in the current day / week-to-date
     "current_streak": 2,     // consecutive met periods (days or weeks)
@@ -43,7 +46,8 @@ today). A weekly goal counts only the week's days up to `on`.
 
 ### `GET /habits/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`
 Per-day tally for the date-strip rings (max 400 days; `400` if `to < from` or
-the range is too wide). Only habits started by that day count.
+the range is too wide). Only habits started by that day, and not yet archived
+on it, count — so archiving never changes past days.
 ```json
 [{ "date": "2026-12-10", "done": 1, "total": 3, "progress": 1.6 }]
 ```
@@ -66,8 +70,19 @@ future); moving it later deletes progress logged before the new day.
 ### `PUT /habits/reorder`
 `{ "ids": ["<id>", "<id>", ...] }` front-to-back → `200` with the full list.
 
+### `POST /habits/{id}/archive`
+Archive from today on: hidden from the list, history kept, earlier days still
+count it. Idempotent (keeps the first archive day). → `200` with the habit.
+
+### `POST /habits/{id}/restore`
+Un-archive; it goes to the end of the list. → `200` with the habit.
+
+### `GET /habits/archived`
+Archived habits, most recently archived first, with stats as of today.
+
 ### `DELETE /habits/{id}`
-→ `204`. Deletes its progress history too. `404` if not found.
+Delete forever → `204`. Deletes its progress history too. `404` if not found.
+(The app only offers this from the archive.)
 
 ## Completions (per-day progress)
 

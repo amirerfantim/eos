@@ -56,6 +56,7 @@ class HabitWithStats(HabitBase):
     id: str
     order: int
     created_at: dt.datetime
+    archived_at: dt.datetime | None = None  # set → archived from that day on
     done_today: bool  # current period's target met
     count_today: int  # progress within the current period (day or week)
     current_streak: int

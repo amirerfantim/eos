@@ -52,6 +52,16 @@ export const api = {
   updateHabit: (id: string, data: HabitUpdate) =>
     request<Habit>(`/habits/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
+  /** Archived habits, most recently archived first (stats as of today). */
+  listArchived: () => request<Habit[]>('/habits/archived'),
+
+  /** Archive from today on — hidden from the list, history kept. */
+  archiveHabit: (id: string) => request<Habit>(`/habits/${id}/archive`, { method: 'POST' }),
+
+  /** Bring an archived habit back (to the end of the list). */
+  restoreHabit: (id: string) => request<Habit>(`/habits/${id}/restore`, { method: 'POST' }),
+
+  /** Delete forever (history too) — offered only from the archive. */
   deleteHabit: (id: string) =>
     request<void>(`/habits/${id}`, { method: 'DELETE' }),
 

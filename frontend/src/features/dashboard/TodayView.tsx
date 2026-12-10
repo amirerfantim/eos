@@ -2,7 +2,7 @@
 // button. Owns the create/edit sheet and per-habit completion bursts.
 
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { CornerUpLeft, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, ChevronRight, CornerUpLeft, Plus, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -13,12 +13,15 @@ import { AddHabitModal } from '../habits/AddHabitModal'
 import { DateStrip } from './DateStrip'
 import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
+import { ArchivedView } from '../habits/ArchivedView'
 import { HabitDetailView } from '../habits/HabitDetailView'
 import {
+  useArchiveHabit,
+  useArchivedHabits,
   useCreateHabit,
-  useDeleteHabit,
   useHabits,
   useReorderHabits,
+  useRestoreHabit,
   useSetCount,
   useUpdateHabit,
 } from '../habits/queries'
@@ -32,7 +35,10 @@ export function TodayView() {
   const { data: habits, isLoading, isError } = useHabits(selectedDate)
   const create = useCreateHabit()
   const update = useUpdateHabit()
-  const remove = useDeleteHabit()
+  const archive = useArchiveHabit()
+  const restoreHabit = useRestoreHabit()
+  const { data: archived = [] } = useArchivedHabits()
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const { preview, commit } = useSetCount(selectedDate)
   const reorder = useReorderHabits()
 
@@ -41,44 +47,54 @@ export function TodayView() {
   const [detail, setDetail] = useState<Habit | null>(null)
   const [bursts, setBursts] = useState<Record<string, number>>({})
 
-  // Delete is deferred: the card hides immediately and a toast offers Undo. The
-  // real server delete only fires when the toast's timer expires.
-  const [pendingDelete, setPendingDelete] = useState<Habit | null>(null)
-  const deleteTimer = useRef<number | null>(null)
+  // Archive is instant (and reversible): the card leaves at once and a toast
+  // offers Undo, which restores it *in its old slot* (a plain restore from the
+  // archive appends to the end instead).
+  const [archivedToast, setArchivedToast] = useState<Habit | null>(null)
+  const orderBeforeArchive = useRef<string[]>([])
+  const toastTimer = useRef<number | null>(null)
 
-  const requestDelete = useCallback(
+  const requestArchive = useCallback(
     (habit: Habit) => {
-      // If a delete is already pending, commit it now before queuing the next.
-      if (deleteTimer.current !== null) {
-        clearTimeout(deleteTimer.current)
-        setPendingDelete((prev) => {
-          if (prev) remove.mutate(prev.id)
-          return null
-        })
-      }
-      setPendingDelete(habit)
-      deleteTimer.current = window.setTimeout(() => {
-        remove.mutate(habit.id)
-        deleteTimer.current = null
-        setPendingDelete(null)
+      orderBeforeArchive.current = orderRef.current
+      archive.mutate(habit.id)
+      if (toastTimer.current !== null) clearTimeout(toastTimer.current)
+      setArchivedToast(habit)
+      toastTimer.current = window.setTimeout(() => {
+        toastTimer.current = null
+        setArchivedToast(null)
       }, 4500)
     },
-    [remove],
+    [archive],
   )
 
-  const undoDelete = useCallback(() => {
-    if (deleteTimer.current !== null) clearTimeout(deleteTimer.current)
-    deleteTimer.current = null
-    setPendingDelete(null)
-  }, [])
+  const undoArchive = useCallback(() => {
+    if (toastTimer.current !== null) clearTimeout(toastTimer.current)
+    toastTimer.current = null
+    setArchivedToast((h) => {
+      if (h) {
+        const order = orderBeforeArchive.current
+        restoreHabit.mutate(h.id, {
+          onSuccess: () => {
+            if (!order.includes(h.id)) return
+            setOrderIds(order) // the list's local order (see orderIds below)
+            reorder.mutate(order)
+          },
+        })
+      }
+      return null
+    })
+  }, [restoreHabit, reorder])
 
-  // Don't let a queued delete fire after the view unmounts.
   useEffect(() => () => {
-    if (deleteTimer.current !== null) clearTimeout(deleteTimer.current)
+    if (toastTimer.current !== null) clearTimeout(toastTimer.current)
   }, [])
 
   // Keep the open detail view in sync with fresh habit data (streaks update).
-  const detailHabit = detail ? (habits?.find((h) => h.id === detail.id) ?? null) : null
+  // (An archived habit opened from the archive isn't in today's list.)
+  const detailHabit = detail
+    ? (habits?.find((h) => h.id === detail.id) ?? archived.find((h) => h.id === detail.id) ?? null)
+    : null
 
   // Drag-reorder is driven by a local id list so a drag reads instantly. It
   // resets to the server order only when the *set* of habits changes (add /
@@ -98,10 +114,8 @@ export function TodayView() {
     () =>
       orderIds
         .map((id) => habits?.find((h) => h.id === id))
-        .filter((h): h is Habit => Boolean(h))
-        // Hide a habit that's mid-undo so it appears gone until the toast lapses.
-        .filter((h) => h.id !== pendingDelete?.id),
-    [orderIds, habits, pendingDelete],
+        .filter((h): h is Habit => Boolean(h)),
+    [orderIds, habits],
   )
 
   const total = orderedHabits.length
@@ -212,7 +226,7 @@ export function TodayView() {
             Couldn’t reach the server. Is the backend running?
           </div>
         )}
-        {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} />}
+        {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} archived={archived.length} />}
         {total > 0 && (
           <Reorder.Group
             as="div"
@@ -234,7 +248,8 @@ export function TodayView() {
                   onPreview={preview}
                   onCommit={handleCommit}
                   onEdit={openEdit}
-                  onDelete={requestDelete}
+                  onArchive={requestArchive}
+                  onRestore={(h) => restoreHabit.mutate(h.id)}
                   onOpenDetail={setDetail}
                   onReorderCommit={commitOrder}
                 />
@@ -242,6 +257,26 @@ export function TodayView() {
             </AnimatePresence>
           </Reorder.Group>
         )}
+
+        {/* archive entry — quiet, only when something is archived */}
+        <AnimatePresence>
+          {archived.length > 0 && (
+            <motion.button
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setArchiveOpen(true)}
+              className="mx-auto mt-6 flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+            >
+              <Archive size={15} />
+              <span>
+                Archived <span className="nums">· {archived.length}</span>
+              </span>
+              <ChevronRight size={14} />
+            </motion.button>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* FAB */}
@@ -260,8 +295,9 @@ export function TodayView() {
         </motion.button>
       )}
 
-      {/* date timeline — docked at the bottom, travels the whole screen in time */}
-      {total > 0 && (
+      {/* date timeline — docked at the bottom, travels the whole screen in time.
+          Kept when everything is archived: past days still hold their history. */}
+      {(total > 0 || archived.length > 0) && (
         <div
           className="fixed inset-x-0 bottom-0 z-30"
           style={{
@@ -291,36 +327,46 @@ export function TodayView() {
           setDetail(null)
           openEdit(h)
         }}
-        onDelete={(h) => {
+        onArchive={(h) => {
           setDetail(null)
-          requestDelete(h)
+          requestArchive(h)
         }}
+        onRestore={(h) => restoreHabit.mutate(h.id)}
       />
 
-      {/* undo toast — appears after a delete, restores the habit if tapped */}
+      <ArchivedView
+        open={archiveOpen}
+        habits={archived}
+        onClose={() => setArchiveOpen(false)}
+        onRestore={(h) => restoreHabit.mutate(h.id)}
+        onOpen={setDetail}
+      />
+
+      {/* undo toast — appears after archiving; Undo restores the habit */}
       <AnimatePresence>
-        {pendingDelete && (
+        {archivedToast && (
           <motion.div
-            key={pendingDelete.id}
+            key={archivedToast.id}
             initial={{ y: 24, opacity: 0, scale: 0.96 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             className="fixed bottom-[116px] left-1/2 z-50 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border"
             style={{ background: 'var(--surface)', borderColor: 'var(--line)', boxShadow: 'var(--shadow)' }}
+            role="status"
           >
             <div className="flex items-center gap-3 px-4 py-3">
               <span
                 className="grid h-8 w-8 flex-none place-items-center rounded-full"
-                style={{ background: 'color-mix(in srgb, #fb7185 20%, var(--surface))', color: '#fb7185' }}
+                style={{ background: 'color-mix(in srgb, #f59e0b 20%, var(--surface))', color: '#f59e0b' }}
               >
-                <Trash2 size={15} />
+                <Archive size={15} />
               </span>
               <span className="min-w-0 flex-1 truncate text-sm">
-                Deleted <b className="font-semibold">{pendingDelete.name}</b>
+                Archived <b className="font-semibold">{archivedToast.name}</b>
               </span>
               <button
-                onClick={undoDelete}
+                onClick={undoArchive}
                 className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-accent transition-colors hover:bg-line/60"
               >
                 <RotateCcw size={14} />

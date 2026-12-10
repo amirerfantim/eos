@@ -11,6 +11,8 @@ export interface Habit {
   icon: string
   order: number
   created_at: string
+  /** Set when archived: hidden from that day on, history kept. */
+  archived_at: string | null
   /** Goal: do it `target` times per `period`. `unit` labels the count. */
   target: number
   period: GoalPeriod

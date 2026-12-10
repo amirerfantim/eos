@@ -19,7 +19,10 @@ from app.models import Completion, Habit, Settings  # noqa: F401 — register ta
 config = context.config
 
 # Inject the app's database URL (from env) so we never duplicate it in the ini.
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Tests can point migrations at their own database via
+# `config.attributes["database_url"]`; otherwise use the app's setting.
+DATABASE_URL = config.attributes.get("database_url") or settings.database_url
+config.set_main_option("sqlalchemy.url", DATABASE_URL)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -37,7 +40,7 @@ def _run_migrations(connection: Connection) -> None:
 def run_migrations_offline() -> None:
     """Emit SQL without a live DB connection (alembic upgrade --sql)."""
     context.configure(
-        url=settings.database_url,
+        url=DATABASE_URL,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

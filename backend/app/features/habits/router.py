@@ -67,7 +67,23 @@ async def list_habits(
     # past day (which moves its start date back — see completions.set_count).
     # Whether a habit *counts* toward a day's rate is decided by the client and
     # the summary endpoint, both using each habit's start date.
-    return [_with_stats(h, grouped.get(h.id, {}), reference) for h in habits]
+    # Archived habits drop out from their archive day on, but still show on
+    # earlier days (they were part of those days).
+    return [
+        _with_stats(h, grouped.get(h.id, {}), reference)
+        for h in habits
+        if service.active_on(h, reference)
+    ]
+
+
+@router.get("/archived", response_model=list[HabitWithStats])
+async def list_archived(session: SessionDep) -> list[HabitWithStats]:
+    """Archived habits, most recently archived first, with stats as of today."""
+    today = await _today(session)
+    habits = [h for h in await service.list_habits(session) if h.archived_at]
+    habits.sort(key=lambda h: h.archived_at, reverse=True)
+    grouped = await service.all_done_counts(session)
+    return [_with_stats(h, grouped.get(h.id, {}), today) for h in habits]
 
 
 # Newest-first so the tightest window loads first; capped to keep it cheap.
@@ -102,7 +118,11 @@ async def day_summaries(
         # Only habits that already existed on `day` count toward its ring, so a
         # historical day's total reflects the habits that existed then — not
         # today's (larger) set.
-        existing = [h for h in habits if h.created_at.date() <= day]
+        existing = [
+            h
+            for h in habits
+            if h.created_at.date() <= day and service.active_on(h, day)
+        ]
         done = 0
         progress = 0.0
         for h in existing:
@@ -156,6 +176,34 @@ async def update_habit(
     updated = await service.update_habit(session, habit, payload)
     grouped = await service.all_done_counts(session)
     return _with_stats(updated, grouped.get(habit_id, {}), today)
+
+
+async def _get_or_404(session: SessionDep, habit_id: str) -> Habit:
+    habit = await service.get_habit(session, habit_id)
+    if habit is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Habit not found")
+    return habit
+
+
+@router.post("/{habit_id}/archive", response_model=HabitWithStats)
+async def archive_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
+    """Archive a habit from today on. Its history stays, and earlier days still
+    count it. Idempotent: re-archiving keeps the first archive day."""
+    habit = await _get_or_404(session, habit_id)
+    today = await _today(session)
+    habit = await service.set_archived(session, habit, today)
+    grouped = await service.all_done_counts(session)
+    return _with_stats(habit, grouped.get(habit_id, {}), today)
+
+
+@router.post("/{habit_id}/restore", response_model=HabitWithStats)
+async def restore_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
+    """Bring an archived habit back to the list (idempotent)."""
+    habit = await _get_or_404(session, habit_id)
+    today = await _today(session)
+    habit = await service.set_archived(session, habit, None)
+    grouped = await service.all_done_counts(session)
+    return _with_stats(habit, grouped.get(habit_id, {}), today)
 
 
 @router.delete("/{habit_id}", status_code=status.HTTP_204_NO_CONTENT)
