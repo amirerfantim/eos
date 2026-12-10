@@ -51,4 +51,5 @@ export interface DaySummary {
   date: string // 'YYYY-MM-DD'
   done: number // habits that met their goal that day
   total: number // active habit count
+  progress: number // summed partial credit, 0..total (ring = progress / total)
 }

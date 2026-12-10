@@ -42,8 +42,8 @@ export function DateStrip({ selected, onSelect }: Props) {
 
   const { data: summaries } = useDaySummaries(start, today)
   const byDate = useMemo(() => {
-    const m = new Map<string, { done: number; total: number }>()
-    summaries?.forEach((s) => m.set(s.date, { done: s.done, total: s.total }))
+    const m = new Map<string, { done: number; total: number; progress: number }>()
+    summaries?.forEach((s) => m.set(s.date, { done: s.done, total: s.total, progress: s.progress }))
     return m
   }, [summaries])
 
@@ -103,7 +103,8 @@ export function DateStrip({ selected, onSelect }: Props) {
         const s = byDate.get(iso)
         const total = s?.total ?? 0
         const done = s?.done ?? 0
-        const frac = total > 0 ? done / total : 0
+        // Partial credit, matching the Today ring (each step counts).
+        const frac = total > 0 ? Math.min(1, (s?.progress ?? done) / total) : 0
         return (
           <DayCell
             key={iso}

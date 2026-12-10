@@ -35,6 +35,17 @@ def compute_stats(
     return _daily_stats(counts, today, target)
 
 
+def goal_fraction(met: bool, count: int, target: int) -> float:
+    """Partial credit toward a period's goal, 0..1 (3 of 5 → 0.6).
+
+    Each step toward a counted goal moves a day's ring; capped at 1 so
+    overshooting a goal can't inflate the rate.
+    """
+    if met:
+        return 1.0
+    return min(1.0, count / max(1, target))
+
+
 def _daily_stats(
     counts: dict[dt.date, int], today: dt.date, target: int
 ) -> tuple[bool, int, int, int]:

@@ -66,9 +66,11 @@ class DaySummary(SQLModel):
     """Per-day completion tally that powers the date-timeline rings.
 
     `done` = how many habits met their goal on that date; `total` = active
-    habit count. The ring fill is `done / total`.
+    habit count; `progress` = summed partial credit (each habit contributes
+    min(1, count / target)). The ring fill is `progress / total`.
     """
 
     date: dt.date
     done: int
     total: int
+    progress: float
