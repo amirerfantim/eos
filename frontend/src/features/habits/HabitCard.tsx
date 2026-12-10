@@ -344,7 +344,7 @@ export function HabitCard({
         }}
         animate={{ opacity: notStarted ? 0.62 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color]"
+        className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
         onClick={handleSurfaceClick}
         role="button"
         aria-pressed={habit.done_today}
@@ -401,7 +401,7 @@ export function HabitCard({
 
         {/* icon chip — shortcut to details; pulses gently when not-yet-started to
             invite a tap that backfills it into this day */}
-        <div className="relative z-10 h-11 w-11 flex-none">
+        <div className="relative z-10 h-11 w-11 flex-none max-[420px]:h-10 max-[420px]:w-10">
           {notStarted && (
             <motion.span
               aria-hidden
@@ -417,7 +417,7 @@ export function HabitCard({
               e.stopPropagation()
               onOpenDetail(habit)
             }}
-            className="relative grid h-11 w-11 place-items-center rounded-[13px] text-xl transition-transform hover:scale-105"
+            className="relative grid h-11 w-11 place-items-center rounded-[13px] text-xl transition-transform hover:scale-105 max-[420px]:h-10 max-[420px]:w-10 max-[420px]:text-lg"
             style={{
               background: `color-mix(in srgb, ${habit.color} 20%, var(--surface))`,
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${habit.color} 32%, transparent)`,
@@ -433,7 +433,7 @@ export function HabitCard({
           style={counted ? { textShadow: 'var(--text-halo)' } : undefined}
         >
           <div className="truncate font-semibold tracking-tight">{habit.name}</div>
-          <div className="nums mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[0.78rem] text-muted">
+          <div className="nums mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[0.78rem] text-muted [&>svg]:flex-none">
             {locked ? (
               <>
                 <Archive size={13} />
@@ -456,8 +456,10 @@ export function HabitCard({
               </>
             ) : (
               <>
-                <Sparkles size={13} />
-                <span>start today</span>
+                {/* On the narrowest phones a counted card's stepper leaves no room for
+                    both icon and words — keep the words. */}
+                <Sparkles size={13} className={counted ? 'max-[380px]:hidden' : undefined} />
+                <span className="truncate">start today</span>
               </>
             )}
           </div>
@@ -465,7 +467,7 @@ export function HabitCard({
 
         {/* completion control */}
         {counted ? (
-          <div onClick={(e) => e.stopPropagation()} className="relative z-10 flex flex-none items-center gap-1.5">
+          <div onClick={(e) => e.stopPropagation()} className="relative z-10 flex flex-none items-center gap-1.5 max-[420px]:gap-1">
             <StepBtn
               aria-label="One less"
               disabled={locked || habit.count_today <= 0}
@@ -476,7 +478,7 @@ export function HabitCard({
               <Minus size={15} />
             </StepBtn>
             <div
-              className="nums min-w-[3.2rem] text-center text-sm font-semibold tabular-nums"
+              className="nums min-w-[3.2rem] text-center text-sm font-semibold tabular-nums max-[420px]:min-w-[2.6rem]"
               style={{
                 color: habit.done_today ? habit.color : 'var(--ink)',
                 textShadow: 'var(--text-halo)',
