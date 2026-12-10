@@ -19,6 +19,7 @@ import type { ApiError } from '../../api/client'
 import type { Habit } from '../../api/types'
 import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
+import { useScrollLock } from '../../lib/scrollLock'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
 import { useCompletions, useSetDayCount } from '../completions/queries'
@@ -49,6 +50,7 @@ export function HabitDetailView({ habit, onClose, onEdit, onArchive, onRestore }
 function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit } & Omit<Props, 'habit'>) {
   // Archived habits are a read-only record: view the history, restore to edit.
   const archived = Boolean(habit.archived_at)
+  useScrollLock(true)
   const today = new Date()
   // A year of history, starting on a Monday so whole ISO weeks are loaded
   // (weekly goals sum Mon–Sun).
@@ -68,7 +70,7 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
 
   return (
     <motion.div
-      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto"
+      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain"
       variants={overlay}
       initial="hidden"
       animate="show"

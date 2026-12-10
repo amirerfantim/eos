@@ -83,16 +83,24 @@ export function LiquidProgress({ pct, color, done }: Props) {
     let last = t0
     let raf = 0
 
+    // Size comes from a ResizeObserver, not a per-frame getBoundingClientRect
+    // (that forces a layout every frame — costly while the list scrolls).
+    const size = { w: canvas.clientWidth, h: canvas.clientHeight }
+    const ro = new ResizeObserver(([e]) => {
+      size.w = e.contentRect.width
+      size.h = e.contentRect.height
+    })
+    ro.observe(canvas)
+
     const frame = (now: number) => {
       const t = (now - t0) / 1000
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)) // clamp big gaps
       last = now
       const s = st.current
 
-      const rect = canvas.getBoundingClientRect()
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      const W = Math.max(1, Math.round(rect.width * dpr))
-      const H = Math.max(1, Math.round(rect.height * dpr))
+      const W = Math.max(1, Math.round(size.w * dpr))
+      const H = Math.max(1, Math.round(size.h * dpr))
       if (canvas.width !== W || canvas.height !== H) {
         canvas.width = W
         canvas.height = H
@@ -164,8 +172,26 @@ export function LiquidProgress({ pct, color, done }: Props) {
       raf = requestAnimationFrame(frame)
     }
 
-    raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
+    // Only animate while the card is on screen — an off-screen card keeps
+    // its state and resumes where it was (dt is clamped, so no jump).
+    const start = () => {
+      if (!raf) {
+        last = performance.now()
+        raf = requestAnimationFrame(frame)
+      }
+    }
+    const stop = () => {
+      cancelAnimationFrame(raf)
+      raf = 0
+    }
+    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop()))
+    io.observe(canvas)
+    start()
+    return () => {
+      stop()
+      io.disconnect()
+      ro.disconnect()
+    }
   }, [])
 
   return (

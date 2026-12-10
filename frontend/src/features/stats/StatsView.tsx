@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { HabitStats, PeriodRate, RateSeries, StatsOverview } from '../../api/types'
 import { listContainer, listItem, overlay } from '../../lib/motion'
+import { useScrollLock } from '../../lib/scrollLock'
 import { RateBars, YearMonths, type BarDatum } from './charts'
 import { pct } from './format'
 import { useStats } from './queries'
@@ -39,10 +40,11 @@ export function StatsView({ open, onClose }: Props) {
 
 function Sheet({ onClose }: { onClose: () => void }) {
   const { data, isLoading, isError } = useStats(true)
+  useScrollLock(true)
 
   return (
     <motion.div
-      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto"
+      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain"
       variants={overlay}
       initial="hidden"
       animate="show"
