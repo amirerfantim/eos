@@ -124,7 +124,7 @@ async def day_summaries(
 async def create_habit(payload: HabitCreate, session: SessionDep) -> HabitWithStats:
     """Create a new habit (starts with no completions)."""
     today = await _today(session)
-    habit = await service.create_habit(session, payload)
+    habit = await service.create_habit(session, payload, started_on=today)
     return _with_stats(habit, {}, today)
 
 
@@ -137,7 +137,7 @@ async def reorder_habits(
     Declared before ``/{habit_id}`` so the literal ``reorder`` path wins.
     """
     await service.reorder_habits(session, payload)
-    return await list_habits(session)
+    return await list_habits(session, on=None)
 
 
 @router.patch("/{habit_id}", response_model=HabitWithStats)

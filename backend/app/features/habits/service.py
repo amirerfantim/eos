@@ -43,10 +43,22 @@ async def all_done_counts(session: AsyncSession) -> dict[str, dict[dt.date, int]
     return grouped
 
 
-async def create_habit(session: AsyncSession, data: HabitCreate) -> Habit:
-    """Create a habit, appending it after existing ones (max order + 1)."""
+async def create_habit(
+    session: AsyncSession, data: HabitCreate, started_on: dt.date
+) -> Habit:
+    """Create a habit, appending it after existing ones (max order + 1).
+
+    `started_on` is the user's *local* today. It's stored as that day at UTC
+    midnight — the same convention as a start-date edit — so `created_at.date()`
+    is always the local start day. (Stamping UTC "now" would put a habit made
+    late at night, or early morning east of UTC, on the wrong day.)
+    """
     max_order = await session.scalar(select(func.max(Habit.order)))
-    habit = Habit(**data.model_dump(), order=(max_order or 0) + 1)
+    habit = Habit(
+        **data.model_dump(),
+        order=(max_order or 0) + 1,
+        created_at=dt.datetime.combine(started_on, dt.time.min, tzinfo=dt.UTC),
+    )
     session.add(habit)
     await session.commit()
     await session.refresh(habit)

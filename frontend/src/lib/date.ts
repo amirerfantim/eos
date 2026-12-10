@@ -47,6 +47,14 @@ export function startOfWeek(d: Date): Date {
   return r
 }
 
+/** Start of the ISO week (Monday) for the given date, at local midnight.
+ *  Matches the backend's weekly-goal weeks (Mon–Sun). */
+export function startOfISOWeek(d: Date): Date {
+  const r = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  r.setDate(r.getDate() - ((r.getDay() + 6) % 7)) // Mon=0 … Sun=6
+  return r
+}
+
 /** Parse a 'YYYY-MM-DD' string as a local Date (no UTC shift). */
 export function parseISO(s: string): Date {
   const [y, m, d] = s.split('-').map(Number)

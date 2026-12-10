@@ -53,3 +53,9 @@ export interface DaySummary {
   total: number // active habit count
   progress: number // summed partial credit, 0..total (ring = progress / total)
 }
+
+/** Progress logged on one day (days without progress are omitted). */
+export interface DayCount {
+  date: string // 'YYYY-MM-DD'
+  count: number
+}

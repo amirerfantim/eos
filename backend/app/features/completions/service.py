@@ -66,18 +66,24 @@ async def set_count(
     return count
 
 
-async def list_dates(
+async def list_counts(
     session: AsyncSession,
     habit_id: str,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
-) -> list[dt.date]:
-    """Return dates a habit had any progress (for the contribution heatmap)."""
-    query = select(Completion.date).where(Completion.habit_id == habit_id)
+) -> list[tuple[dt.date, int]]:
+    """Return (date, count) for each day a habit had progress, oldest first.
+
+    Powers the contribution heatmap: the client shades each day by how far it
+    got toward the goal, so it needs the count, not just "had a row".
+    """
+    query = select(Completion.date, Completion.count).where(
+        Completion.habit_id == habit_id
+    )
     if date_from is not None:
         query = query.where(Completion.date >= date_from)
     if date_to is not None:
         query = query.where(Completion.date <= date_to)
     query = query.order_by(Completion.date)
     result = await session.execute(query)
-    return list(result.scalars().all())
+    return [(d, c) for d, c in result.all()]

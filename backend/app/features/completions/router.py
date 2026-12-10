@@ -17,6 +17,13 @@ from app.features.habits import service as habits_service
 router = APIRouter(prefix="/habits/{habit_id}/completions", tags=["completions"])
 
 
+class DayCount(BaseModel):
+    """Progress logged on one day (count > 0; days without progress are omitted)."""
+
+    date: dt.date
+    count: int
+
+
 class CompletionCount(BaseModel):
     """How many times the habit was done on the target day (0 clears the day)."""
 
@@ -29,16 +36,17 @@ async def _ensure_habit(session: SessionDep, habit_id: str) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Habit not found")
 
 
-@router.get("", response_model=list[dt.date])
+@router.get("", response_model=list[DayCount])
 async def list_completions(
     habit_id: str,
     session: SessionDep,
     date_from: dt.date | None = Query(default=None, alias="from"),
     date_to: dt.date | None = Query(default=None, alias="to"),
-) -> list[dt.date]:
-    """List completed dates for a habit (for the contribution heatmap)."""
+) -> list[DayCount]:
+    """List each day's progress count for a habit (for the contribution heatmap)."""
     await _ensure_habit(session, habit_id)
-    return await service.list_dates(session, habit_id, date_from, date_to)
+    rows = await service.list_counts(session, habit_id, date_from, date_to)
+    return [DayCount(date=d, count=c) for d, c in rows]
 
 
 @router.put("/{day}", status_code=status.HTTP_204_NO_CONTENT)

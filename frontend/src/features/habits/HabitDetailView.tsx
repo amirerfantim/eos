@@ -16,10 +16,11 @@ import { createPortal } from 'react-dom'
 import { useEffect } from 'react'
 import type { ApiError } from '../../api/client'
 import type { Habit } from '../../api/types'
-import { addDays, dateOnly, isoDate, parseISO, todayISO } from '../../lib/date'
+import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { Heatmap } from '../completions/Heatmap'
-import { useCompletions, useSetCompletion } from '../completions/queries'
+import { metPeriods } from '../completions/progress'
+import { useCompletions, useSetDayCount } from '../completions/queries'
 import { useUpdateHabit } from './queries'
 
 interface Props {
@@ -45,16 +46,21 @@ export function HabitDetailView({ habit, onClose, onEdit, onDelete }: Props) {
 
 function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Props, 'habit'>) {
   const today = new Date()
-  const from = isoDate(addDays(today, -364))
+  // A year of history, starting on a Monday so whole ISO weeks are loaded
+  // (weekly goals sum Mon–Sun).
+  const earliest = startOfISOWeek(addDays(today, -364))
+  const from = isoDate(earliest)
   const to = todayISO()
 
-  const { data: dates = [] } = useCompletions(habit.id, from, to)
-  const setCompletion = useSetCompletion(habit.id, from, to, habit.target)
-  const doneSet = new Set(dates)
+  const { data: days = [] } = useCompletions(habit.id, from, to)
+  const setDayCount = useSetDayCount(habit.id, from, to)
 
-  const total = dates.length
-  const monthPrefix = to.slice(0, 7)
-  const thisMonth = dates.filter((d) => d.startsWith(monthPrefix)).length
+  // Count *met* periods (days for a daily goal, weeks for a weekly one), the
+  // same rule the backend uses for streaks — a 1-of-5 day isn't "done".
+  const weekly = habit.period === 'week'
+  const total = metPeriods(days, habit.target, habit.period)
+  const thisMonth = metPeriods(days, habit.target, habit.period, to.slice(0, 7))
+  const periodUnit = (n: number) => (weekly ? (n === 1 ? 'week' : 'weeks') : n === 1 ? 'day' : 'days')
 
   return (
     <motion.div
@@ -114,10 +120,10 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
 
         {/* stats */}
         <motion.div variants={listContainer} initial="hidden" animate="show" className="mt-6 grid grid-cols-2 gap-3">
-          <Stat icon={<Flame size={16} style={{ color: habit.color }} />} label="Current streak" value={`${habit.current_streak}`} unit={habit.current_streak === 1 ? 'day' : 'days'} />
-          <Stat icon={<Trophy size={16} style={{ color: habit.color }} />} label="Best streak" value={`${habit.best_streak}`} unit={habit.best_streak === 1 ? 'day' : 'days'} />
-          <Stat icon={<CheckCircle2 size={16} style={{ color: habit.color }} />} label="Total done" value={`${total}`} unit={total === 1 ? 'day' : 'days'} />
-          <Stat icon={<CalendarDays size={16} style={{ color: habit.color }} />} label="This month" value={`${thisMonth}`} unit={thisMonth === 1 ? 'day' : 'days'} />
+          <Stat icon={<Flame size={16} style={{ color: habit.color }} />} label="Current streak" value={`${habit.current_streak}`} unit={periodUnit(habit.current_streak)} />
+          <Stat icon={<Trophy size={16} style={{ color: habit.color }} />} label="Best streak" value={`${habit.best_streak}`} unit={periodUnit(habit.best_streak)} />
+          <Stat icon={<CheckCircle2 size={16} style={{ color: habit.color }} />} label={weekly ? 'Weeks met' : 'Days met'} value={`${total}`} unit={periodUnit(total)} />
+          <Stat icon={<CalendarDays size={16} style={{ color: habit.color }} />} label="This month" value={`${thisMonth}`} unit={periodUnit(thisMonth)} />
         </motion.div>
 
         {/* start date — tap to fix an accidental early/late start */}
@@ -129,10 +135,14 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
         <div className="mt-7">
           <div className="nums mb-3 text-[0.66rem] uppercase tracking-[0.16em] text-muted">Activity</div>
           <Heatmap
-            doneSet={doneSet}
+            days={days}
             today={today}
+            target={habit.target}
+            period={habit.period}
+            unit={habit.unit}
             color={habit.color}
-            onToggle={(date, done) => setCompletion.mutate({ date, done })}
+            earliest={earliest}
+            onSet={(date, count) => setDayCount.mutate({ date, count: Math.max(0, count) })}
           />
         </div>
       </motion.div>
