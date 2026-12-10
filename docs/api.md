@@ -146,6 +146,32 @@ rings' day-by-day credit and includes today, so each day equals the summary's
 `progress / total`. `weekdays` covers daily goals only (`null` for a
 weekly-goal habit). Rates are `null` where there are no habit-days.
 
+## Backup
+
+### `GET /backup/export`
+Download a full backup (attachment `eos-backup-YYYY-MM-DD.json`): every habit
+(archived too) with its goal, `days`, `started_on`, `archived_on`, every day's
+count and every note. No IDs.
+```json
+{ "format": "eos-backup", "version": 1, "exported_at": "...", "timezone": "Europe/Berlin",
+  "habits": [{ "name": "Run", "icon": "🏃", "color": "#38bdf8", "target": 5, "period": "day",
+               "unit": "km", "days": [0, 2, 4], "order": 0, "started_on": "2026-11-01",
+               "archived_on": null,
+               "completions": [{ "date": "2026-11-04", "count": 3 }],
+               "notes": [{ "date": "2026-11-04", "text": "hills" }] }] }
+```
+
+### `GET /backup/export.csv`
+Spreadsheet export: one row per habit-day with a count or a note —
+`habit,date,count,target,period,unit,note,archived` (UTF-8 with BOM, CRLF).
+
+### `POST /backup/import`
+Body: a backup (as above). **Adds** its habits — never deletes or overwrites.
+A habit with the same name and `started_on` as an existing one is skipped, so
+importing the same file twice adds nothing. Validated as a whole first (`422`
+on any problem) and applied all-or-nothing.
+→ `200` `{ "imported": 2, "skipped": ["Run"], "completions": 40, "notes": 3 }`
+
 ## Settings
 
 - `GET /settings` → `{ "timezone": "Asia/Tehran" }`

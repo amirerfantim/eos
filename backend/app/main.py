@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.db import engine
+from app.features.backup.router import router as backup_router
 from app.features.completions.router import router as completions_router
 from app.features.habits.router import router as habits_router
 from app.features.notes.router import router as notes_router
@@ -39,6 +40,7 @@ for router in (
     notes_router,
     settings_router,
     stats_router,
+    backup_router,
 ):
     app.include_router(router, prefix=settings.api_v1_prefix)
 
