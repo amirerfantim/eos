@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import type { Habit } from '../../api/types'
 import { dateOnly, parseISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
+import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
 import { useDeleteHabit } from './queries'
 
@@ -31,59 +32,66 @@ export function ArchivedView({ open, habits, onClose, onRestore, onOpen }: Props
 
   return createPortal(
     <AnimatePresence>
-      {open && (
-        <motion.div
-          key="archive"
-          className="fixed inset-0 z-[70] flex justify-center overflow-y-auto overscroll-contain"
-          variants={overlay}
-          initial="hidden"
-          animate="show"
-          exit="exit"
-          role="dialog"
-          aria-label="Archived habits"
-        >
-          <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
-          <motion.div
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 30, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="relative z-10 my-6 h-fit w-full max-w-md rounded-[28px] border p-6"
-            style={{ background: 'var(--surface)', borderColor: 'var(--line)', boxShadow: 'var(--shadow)' }}
-          >
-            <div className="flex items-center gap-3">
-              <button
-                aria-label="Back"
-                onClick={onClose}
-                className="grid h-9 w-9 flex-none place-items-center rounded-full text-muted hover:bg-line/60"
-              >
-                <ChevronLeft size={20} />
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="font-display text-xl tracking-tight">Archived</div>
-                <div className="text-[0.75rem] text-muted">History is kept. Past days still count them.</div>
-              </div>
-            </div>
-
-            {habits.length === 0 ? (
-              <div className="mt-8 flex flex-col items-center gap-2 py-6 text-center text-sm text-muted">
-                <Archive size={22} />
-                Nothing archived.
-              </div>
-            ) : (
-              <motion.ul variants={listContainer} initial="hidden" animate="show" className="mt-6 flex flex-col gap-2.5">
-                <AnimatePresence initial={false}>
-                  {habits.map((h) => (
-                    <Row key={h.id} habit={h} onRestore={onRestore} onOpen={onOpen} />
-                  ))}
-                </AnimatePresence>
-              </motion.ul>
-            )}
-          </motion.div>
-        </motion.div>
-      )}
+      {open && <ArchiveSheet key="archive" habits={habits} onClose={onClose} onRestore={onRestore} onOpen={onOpen} />}
     </AnimatePresence>,
     document.body,
+  )
+}
+
+function ArchiveSheet({ habits: live, onClose, onRestore, onOpen }: Omit<Props, 'open'>) {
+  // Frozen while closing, and click-through (see lib/presence).
+  const habits = useFrozenWhileExiting(live)
+  const exiting = useExitingPointerStyle()
+  return (
+    <motion.div
+      className="fixed inset-0 z-[70] flex justify-center overflow-y-auto overscroll-contain"
+      variants={overlay}
+      initial="hidden"
+      animate="show"
+      exit="exit"
+      role="dialog"
+      aria-label="Archived habits"
+      style={exiting}
+    >
+      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }} onClick={onClose} />
+      <motion.div
+        initial={{ y: 40, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 30, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        className="relative z-10 my-6 h-fit w-full max-w-md rounded-[28px] border p-6"
+        style={{ background: 'var(--surface)', borderColor: 'var(--line)', boxShadow: 'var(--shadow)' }}
+      >
+        <div className="flex items-center gap-3">
+          <button
+            aria-label="Back"
+            onClick={onClose}
+            className="grid h-9 w-9 flex-none place-items-center rounded-full text-muted hover:bg-line/60"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-xl tracking-tight">Archived</div>
+            <div className="text-[0.75rem] text-muted">History is kept. Past days still count them.</div>
+          </div>
+        </div>
+
+        {habits.length === 0 ? (
+          <div className="mt-8 flex flex-col items-center gap-2 py-6 text-center text-sm text-muted">
+            <Archive size={22} />
+            Nothing archived.
+          </div>
+        ) : (
+          <motion.ul variants={listContainer} initial="hidden" animate="show" className="mt-6 flex flex-col gap-2.5">
+            <AnimatePresence initial={false}>
+              {habits.map((h) => (
+                <Row key={h.id} habit={h} onRestore={onRestore} onOpen={onOpen} />
+              ))}
+            </AnimatePresence>
+          </motion.ul>
+        )}
+      </motion.div>
+    </motion.div>
   )
 }
 
