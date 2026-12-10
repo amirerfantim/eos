@@ -90,6 +90,12 @@ export function HabitCard({
   // slides in from the right edge, derived from `x`.
   const x = useMotionValue(0)
   const drawerX = useTransform(x, (v) => Math.min(DRAWER_W, Math.max(0, DRAWER_W + v)))
+  // Drawer edge shadow scales with how far it's open — none when closed, so it
+  // never smudges the card's right edge (very visible in light theme).
+  const drawerShadow = useTransform(x, (v) => {
+    const a = Math.min(1, Math.max(0, v / OPEN_X)) * 0.45
+    return `-10px 0 24px -10px rgba(var(--drawer-shadow-rgb), ${a.toFixed(3)})`
+  })
   const [open, setOpen] = useState(false)
   const openDrawer = useCallback(() => {
     setOpen(true)
@@ -262,7 +268,7 @@ export function HabitCard({
           width: DRAWER_W,
           x: drawerX,
           background: 'var(--surface-2)',
-          boxShadow: '-10px 0 24px -10px rgba(0,0,0,0.55)',
+          boxShadow: drawerShadow,
         }}
       >
         <Action
@@ -326,8 +332,10 @@ export function HabitCard({
           }
         }}
       >
-        {/* liquid fill — rises bottom→top toward the goal (counted habits only) */}
-        {counted && habit.count_today > 0 && (
+        {/* liquid fill — rises bottom→top toward the goal (counted habits only).
+            Mounted even at 0 so the first add pours in from empty (and the last
+            remove drains out) instead of popping in/out. */}
+        {counted && (
           <>
             <LiquidProgress
               pct={habit.count_today / habit.target}
@@ -337,11 +345,14 @@ export function HabitCard({
             {/* legibility scrim — darkens under the text zones (left + right) so
                 the icon/name/number read cleanly, while the water stays bright in
                 the middle. Sits between the water (z-0) and the content (z-10). */}
-            <div
+            <motion.div
               className="pointer-events-none absolute inset-0 z-[1]"
+              initial={false}
+              animate={{ opacity: habit.count_today > 0 ? 1 : 0 }}
+              transition={{ duration: 0.35 }}
               style={{
                 background:
-                  'linear-gradient(90deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.14) 24%, rgba(9,9,11,0.10) 60%, rgba(9,9,11,0.62) 100%)',
+                  'linear-gradient(90deg, rgba(var(--scrim-rgb),0.58) 0%, rgba(var(--scrim-rgb),0.14) 24%, rgba(var(--scrim-rgb),0.10) 60%, rgba(var(--scrim-rgb),0.62) 100%)',
               }}
             />
           </>
@@ -395,7 +406,7 @@ export function HabitCard({
         {/* name + streak */}
         <div
           className="relative z-10 min-w-0 flex-1"
-          style={counted ? { textShadow: '0 1px 3px rgba(0,0,0,0.6)' } : undefined}
+          style={counted ? { textShadow: 'var(--text-halo)' } : undefined}
         >
           <div className="truncate font-semibold tracking-tight">{habit.name}</div>
           <div className="nums mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[0.78rem] text-muted">
@@ -439,7 +450,7 @@ export function HabitCard({
               className="nums min-w-[3.2rem] text-center text-sm font-semibold tabular-nums"
               style={{
                 color: habit.done_today ? habit.color : 'var(--ink)',
-                textShadow: '0 1px 3px rgba(0,0,0,0.6)',
+                textShadow: 'var(--text-halo)',
               }}
             >
               {habit.count_today}

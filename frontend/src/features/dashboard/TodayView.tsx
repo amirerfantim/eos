@@ -114,7 +114,15 @@ export function TodayView() {
   )
   const doneCount = startedHabits.filter((h) => h.done_today).length
   const activeTotal = startedHabits.length
-  const progress = activeTotal > 0 ? doneCount / activeTotal : 0
+  // Partial credit: each step toward a counted goal moves the ring (3 of 5 →
+  // 0.6 of that habit). Capped at 1 so overshooting a goal can't inflate it.
+  const progress =
+    activeTotal > 0
+      ? startedHabits.reduce(
+          (sum, h) => sum + (h.done_today ? 1 : Math.min(1, h.count_today / Math.max(1, h.target))),
+          0,
+        ) / activeTotal
+      : 0
 
   // Persist on drop; a ref keeps the callback reading the latest order.
   const orderRef = useRef<string[]>([])

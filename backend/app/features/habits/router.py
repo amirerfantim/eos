@@ -103,12 +103,19 @@ async def day_summaries(
         # historical day's total reflects the habits that existed then — not
         # today's (larger) set.
         existing = [h for h in habits if h.created_at.date() <= day]
-        done = sum(
-            1
-            for h in existing
-            if stats.compute_stats(grouped.get(h.id, {}), day, h.target, h.period)[0]
+        done = 0
+        progress = 0.0
+        for h in existing:
+            met, count, _, _ = stats.compute_stats(
+                grouped.get(h.id, {}), day, h.target, h.period
+            )
+            done += met
+            progress += stats.goal_fraction(met, count, h.target)
+        out.append(
+            DaySummary(
+                date=day, done=done, total=len(existing), progress=round(progress, 4)
+            )
         )
-        out.append(DaySummary(date=day, done=done, total=len(existing)))
         day += dt.timedelta(days=1)
     return out
 
