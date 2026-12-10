@@ -3,13 +3,14 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  Archive,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   Flame,
   Pencil,
-  Trash2,
+  RotateCcw,
   Trophy,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -27,10 +28,11 @@ interface Props {
   habit: Habit | null
   onClose: () => void
   onEdit: (habit: Habit) => void
-  onDelete: (habit: Habit) => void
+  onArchive: (habit: Habit) => void
+  onRestore: (habit: Habit) => void
 }
 
-export function HabitDetailView({ habit, onClose, onEdit, onDelete }: Props) {
+export function HabitDetailView({ habit, onClose, onEdit, onArchive, onRestore }: Props) {
   useEffect(() => {
     if (!habit) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -39,12 +41,14 @@ export function HabitDetailView({ habit, onClose, onEdit, onDelete }: Props) {
   }, [habit, onClose])
 
   return createPortal(
-    <AnimatePresence>{habit && <Sheet key={habit.id} habit={habit} onClose={onClose} onEdit={onEdit} onDelete={onDelete} />}</AnimatePresence>,
+    <AnimatePresence>{habit && <Sheet key={habit.id} habit={habit} onClose={onClose} onEdit={onEdit} onArchive={onArchive} onRestore={onRestore} />}</AnimatePresence>,
     document.body,
   )
 }
 
-function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Props, 'habit'>) {
+function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit } & Omit<Props, 'habit'>) {
+  // Archived habits are a read-only record: view the history, restore to edit.
+  const archived = Boolean(habit.archived_at)
   const today = new Date()
   // A year of history, starting on a Monday so whole ISO weeks are loaded
   // (weekly goals sum Mon–Sun).
@@ -101,22 +105,49 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
           <div className="min-w-0 flex-1">
             <div className="truncate font-display text-xl tracking-tight">{habit.name}</div>
           </div>
-          <button
-            aria-label="Edit habit"
-            onClick={() => onEdit(habit)}
-            className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-line/60"
-          >
-            <Pencil size={17} />
-          </button>
-          <button
-            aria-label="Delete habit"
-            onClick={() => onDelete(habit)}
-            className="grid h-9 w-9 place-items-center rounded-full hover:bg-line/60"
-            style={{ color: '#fb7185' }}
-          >
-            <Trash2 size={17} />
-          </button>
+          {archived ? (
+            <motion.button
+              aria-label="Restore habit"
+              whileTap={{ scale: 0.94 }}
+              onClick={() => onRestore(habit)}
+              className="flex h-9 flex-none items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold"
+              style={{ background: 'color-mix(in srgb, #34d399 18%, var(--surface))', color: '#34d399' }}
+            >
+              <RotateCcw size={15} />
+              Restore
+            </motion.button>
+          ) : (
+            <>
+              <button
+                aria-label="Edit habit"
+                onClick={() => onEdit(habit)}
+                className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-line/60"
+              >
+                <Pencil size={17} />
+              </button>
+              <button
+                aria-label="Archive habit"
+                onClick={() => onArchive(habit)}
+                className="grid h-9 w-9 place-items-center rounded-full hover:bg-line/60"
+                style={{ color: '#f59e0b' }}
+              >
+                <Archive size={17} />
+              </button>
+            </>
+          )}
         </div>
+
+        {archived && (
+          <div
+            className="mt-4 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[0.78rem]"
+            style={{ background: 'color-mix(in srgb, #f59e0b 12%, var(--surface-2))', color: 'var(--ink-muted)' }}
+          >
+            <Archive size={14} style={{ color: '#f59e0b' }} />
+            <span>
+              Archived {parseISO(dateOnly(habit.archived_at!)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} · history kept, read-only
+            </span>
+          </div>
+        )}
 
         {/* stats */}
         <motion.div variants={listContainer} initial="hidden" animate="show" className="mt-6 grid grid-cols-2 gap-3">
@@ -128,7 +159,7 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
 
         {/* start date — tap to fix an accidental early/late start */}
         <div className="mt-3">
-          <StartDateField habit={habit} />
+          <StartDateField habit={habit} readOnly={archived} />
         </div>
 
         {/* heatmap */}
@@ -142,6 +173,7 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
             unit={habit.unit}
             color={habit.color}
             earliest={earliest}
+            readOnly={archived}
             onSet={(date, count) => setDayCount.mutate({ date, count: Math.max(0, count) })}
           />
         </div>
@@ -153,7 +185,7 @@ function Sheet({ habit, onClose, onEdit, onDelete }: { habit: Habit } & Omit<Pro
 /** The habit's start date, editable in place — a native date input sits
  *  invisibly over a custom pill, so tapping opens the phone's own date wheel
  *  while the visible design stays fully on-theme. */
-function StartDateField({ habit }: { habit: Habit }) {
+function StartDateField({ habit, readOnly = false }: { habit: Habit; readOnly?: boolean }) {
   const update = useUpdateHabit()
   const value = dateOnly(habit.created_at)
   const today = todayISO()
@@ -172,7 +204,7 @@ function StartDateField({ habit }: { habit: Habit }) {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15, duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
-        whileTap={{ scale: 0.985 }}
+        whileTap={readOnly ? undefined : { scale: 0.985 }}
         className="relative flex items-center gap-3 overflow-hidden rounded-2xl border p-4"
         style={{ background: 'var(--surface-2)', borderColor: 'var(--line)' }}
       >
@@ -189,22 +221,24 @@ function StartDateField({ habit }: { habit: Habit }) {
           </span>
           <span className="block truncate text-[0.72rem] text-muted">{relative}</span>
         </span>
-        <span
-          className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-          style={{ color: habit.color }}
-        >
-          <Pencil size={13} />
-          Change
-        </span>
+        {!readOnly && (
+          <span
+            className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
+            style={{ color: habit.color }}
+          >
+            <Pencil size={13} />
+            Change
+          </span>
+        )}
         {/* invisible native picker — full-bleed so the whole row is the tap target */}
-        <input
+        {!readOnly && <input
           type="date"
           value={value}
           max={today}
           onChange={handleChange}
           aria-label="Habit start date"
           className="absolute inset-0 cursor-pointer opacity-0"
-        />
+        />}
       </motion.label>
       <AnimatePresence>
         {update.isError && (

@@ -1,5 +1,5 @@
 // A single habit row. Tap toggles today; long-press the grip handle lifts it
-// to reorder; swipe left reveals an action drawer (Detail / Edit / Delete).
+// to reorder; swipe left reveals an action drawer (Detail / Edit / Archive).
 // The visible surface is a foreground layer that slides on the x-axis over
 // the actions behind it.
 //
@@ -11,7 +11,7 @@
 // native, no-JS-in-the-way scrolling.
 
 import { Reorder, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion'
-import { BarChart3, Flame, GripVertical, History, Minus, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Archive, BarChart3, Flame, GripVertical, History, Minus, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { Habit } from '../../api/types'
 import { dateOnly } from '../../lib/date'
@@ -29,7 +29,10 @@ interface Props {
   /** Persist the final count once an interaction ends. */
   onCommit: (habit: Habit, count: number) => void
   onEdit: (habit: Habit) => void
-  onDelete: (habit: Habit) => void
+  /** Hide from today on (history kept). */
+  onArchive: (habit: Habit) => void
+  /** Un-archive (only shown on a day before the habit was archived). */
+  onRestore: (habit: Habit) => void
   onOpenDetail: (habit: Habit) => void
   /** Persist the current order once a drag settles. */
   onReorderCommit: () => void
@@ -53,7 +56,8 @@ export function HabitCard({
   onPreview,
   onCommit,
   onEdit,
-  onDelete,
+  onArchive,
+  onRestore,
   onOpenDetail,
   onReorderCommit,
 }: Props) {
@@ -65,6 +69,9 @@ export function HabitCard({
   // backfilled — logging progress here moves the habit's start date back to
   // `selectedDate` (see completions.set_count) and it becomes a normal card.
   const notStarted = dateOnly(habit.created_at) > selectedDate
+  // Archived later (seen on an earlier day): a read-only record — restore it to
+  // change anything. Mirrors the archived detail view.
+  const locked = Boolean(habit.archived_at)
 
   // Running count during an interaction (a tap, or a long-press auto-repeat).
   // Re-synced to the live value at the start of each gesture; ticks advance it
@@ -205,6 +212,7 @@ export function HabitCard({
 
   // A body tap adds one toward the goal (or toggles a binary habit).
   const bump = () => {
+    if (locked) return
     if (counted) {
       pending.current = habit.count_today
       if (step(1)) commitPending()
@@ -217,6 +225,7 @@ export function HabitCard({
 
   // Begin a stepper press: resync to the live count, then hand ticks to StepBtn.
   const beginStep = (dir: number) => {
+    if (locked) return false
     pending.current = habit.count_today
     return step(dir)
   }
@@ -293,14 +302,29 @@ export function HabitCard({
             onEdit(habit)
           }}
         />
-        <Action
-          icon={<Trash2 size={18} />}
-          label="Delete"
-          tint="#fb7185"
-          open={open}
-          index={2}
-          onClick={() => onDelete(habit)}
-        />
+        {habit.archived_at ? (
+          // Seen on a day before it was archived — offer to bring it back.
+          <Action
+            icon={<RotateCcw size={18} />}
+            label="Restore"
+            tint="#34d399"
+            open={open}
+            index={2}
+            onClick={() => {
+              closeDrawer()
+              onRestore(habit)
+            }}
+          />
+        ) : (
+          <Action
+            icon={<Archive size={18} />}
+            label="Archive"
+            tint="#f59e0b"
+            open={open}
+            index={2}
+            onClick={() => onArchive(habit)}
+          />
+        )}
       </motion.div>
 
       {/* foreground surface — stays put; the drawer slides over its right edge */}
@@ -410,7 +434,12 @@ export function HabitCard({
         >
           <div className="truncate font-semibold tracking-tight">{habit.name}</div>
           <div className="nums mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[0.78rem] text-muted">
-            {notStarted ? (
+            {locked ? (
+              <>
+                <Archive size={13} />
+                <span className="truncate">archived</span>
+              </>
+            ) : notStarted ? (
               <>
                 <History size={13} />
                 <span className="truncate">tap to start here</span>
@@ -439,7 +468,7 @@ export function HabitCard({
           <div onClick={(e) => e.stopPropagation()} className="relative z-10 flex flex-none items-center gap-1.5">
             <StepBtn
               aria-label="One less"
-              disabled={habit.count_today <= 0}
+              disabled={locked || habit.count_today <= 0}
               color={habit.color}
               onStep={(first) => (first ? beginStep(-1) : step(-1))}
               onRelease={commitPending}
@@ -458,7 +487,7 @@ export function HabitCard({
             </div>
             <StepBtn
               aria-label="One more"
-              disabled={atMax}
+              disabled={locked || atMax}
               color={habit.color}
               filled
               onStep={(first) => (first ? beginStep(1) : step(1))}
@@ -472,6 +501,8 @@ export function HabitCard({
             <button
               aria-label={habit.done_today ? 'Mark not done' : 'Mark done'}
               onClick={bump}
+              disabled={locked}
+              className={locked ? 'cursor-default' : undefined}
             >
               <HabitCheck done={habit.done_today} burst={burst} color={habit.color} />
             </button>
