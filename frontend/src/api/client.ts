@@ -2,7 +2,17 @@
 // Base URL comes from VITE_API_URL; in dev it defaults to '/api/v1', which the
 // Vite dev server proxies to the backend (see vite.config.ts).
 
-import type { AppSettings, DayCount, DayNote, DaySummary, Habit, HabitCreate, HabitUpdate, StatsOverview } from './types'
+import type {
+  AppSettings,
+  DayCount,
+  DayNote,
+  DaySummary,
+  Habit,
+  HabitCreate,
+  HabitUpdate,
+  ImportResult,
+  StatsOverview,
+} from './types'
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1'
 
@@ -99,6 +109,18 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ text }),
     }),
+
+  /** Download a backup file (JSON or CSV) as a Blob + the server's filename. */
+  downloadBackup: async (kind: 'json' | 'csv') => {
+    const res = await fetch(`${BASE}/backup/${kind === 'json' ? 'export' : 'export.csv'}`)
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1]
+    return { blob: await res.blob(), name: name ?? `eos-backup.${kind}` }
+  },
+
+  /** Add the habits from a backup (never deletes/overwrites; skips duplicates). */
+  importBackup: (backup: unknown) =>
+    request<ImportResult>('/backup/import', { method: 'POST', body: JSON.stringify(backup) }),
 
   /** Rates over time, weekdays, totals/records, and a year of day rates. */
   getStats: () => request<StatsOverview>('/stats'),

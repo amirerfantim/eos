@@ -2,7 +2,7 @@
 // button. Owns the create/edit sheet and per-habit completion bursts.
 
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, BarChart3, ChevronRight, CornerUpLeft, Plus, RotateCcw } from 'lucide-react'
+import { Archive, BarChart3, ChevronRight, CornerUpLeft, HardDriveDownload, Plus, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -16,6 +16,7 @@ import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
 import { StatsView } from '../stats/StatsView'
+import { BackupView } from '../backup/BackupView'
 import { HabitDetailView } from '../habits/HabitDetailView'
 import {
   useArchiveHabit,
@@ -42,6 +43,7 @@ export function TodayView() {
   const { data: archived = [] } = useArchivedHabits()
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [backupOpen, setBackupOpen] = useState(false)
   const { preview, commit } = useSetCount(selectedDate)
   const reorder = useReorderHabits()
 
@@ -263,25 +265,37 @@ export function TodayView() {
           </Reorder.Group>
         )}
 
-        {/* archive entry — quiet, only when something is archived */}
-        <AnimatePresence>
-          {archived.length > 0 && (
-            <motion.button
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setArchiveOpen(true)}
-              className="mx-auto mt-6 flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
-            >
-              <Archive size={15} />
-              <span>
-                Archived <span className="nums">· {archived.length}</span>
-              </span>
-              <ChevronRight size={14} />
-            </motion.button>
-          )}
-        </AnimatePresence>
+        {/* quiet footer links: the archive (when non-empty) and backup */}
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-1">
+          <AnimatePresence>
+            {archived.length > 0 && (
+              <motion.button
+                key="archived"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 6 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setArchiveOpen(true)}
+                className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+              >
+                <Archive size={15} />
+                <span>
+                  Archived <span className="nums">· {archived.length}</span>
+                </span>
+                <ChevronRight size={14} />
+              </motion.button>
+            )}
+          </AnimatePresence>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setBackupOpen(true)}
+            className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+          >
+            <HardDriveDownload size={15} />
+            <span>Backup</span>
+            <ChevronRight size={14} />
+          </motion.button>
+        </div>
       </main>
 
       {/* FAB */}
@@ -340,6 +354,7 @@ export function TodayView() {
       />
 
       <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <BackupView open={backupOpen} onClose={() => setBackupOpen(false)} />
 
       <ArchivedView
         open={archiveOpen}

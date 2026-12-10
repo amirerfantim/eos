@@ -118,3 +118,11 @@ export interface DayNote {
   date: string // 'YYYY-MM-DD'
   text: string
 }
+
+/** Result of importing a backup. */
+export interface ImportResult {
+  imported: number
+  skipped: string[] // names already present (same name + start day)
+  completions: number
+  notes: number
+}
