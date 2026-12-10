@@ -96,9 +96,7 @@ async def create_habit(
     return habit
 
 
-async def update_habit(
-    session: AsyncSession, habit: Habit, data: HabitUpdate
-) -> Habit:
+async def update_habit(session: AsyncSession, habit: Habit, data: HabitUpdate) -> Habit:
     """Apply a partial update to an existing habit.
 
     `started_on` is wire-only — it maps onto `created_at`'s date (the field
