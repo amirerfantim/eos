@@ -71,3 +71,11 @@ export function day(offset = 0): string {
   now.setDate(now.getDate() + offset)
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
+
+export async function getNotes(ctx: APIRequestContext, id: string) {
+  return ok<{ date: string; text: string }[]>(await ctx.get(`habits/${id}/notes`))
+}
+
+export async function setNote(ctx: APIRequestContext, id: string, date: string, text: string) {
+  await ok(await ctx.put(`habits/${id}/notes/${date}`, { data: { text } }))
+}

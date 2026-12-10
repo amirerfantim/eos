@@ -42,8 +42,12 @@ class Habit(SQLModel, table=True):
     # mask (127 = every day). Other days are rest days (see habits/stats.py).
     days: int = Field(default=127)
 
-    # Deleting a habit removes its completion history (cascade).
+    # Deleting a habit removes its completion history and notes (cascade).
     completions: list["Completion"] = Relationship(
+        back_populates="habit",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+    notes: list["DayNote"] = Relationship(
         back_populates="habit",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
@@ -66,6 +70,26 @@ class Completion(SQLModel, table=True):
     count: int = Field(default=1)  # times done that day (progress toward target)
 
     habit: Habit = Relationship(back_populates="completions")
+
+
+class DayNote(SQLModel, table=True):
+    """A short note on one habit's day ("5 km, felt easy").
+
+    Separate from Completion so clearing a day's count never loses its note,
+    and a note can exist on a day with no progress. One per (habit, day).
+    """
+
+    __table_args__ = (
+        UniqueConstraint("habit_id", "date", name="uq_daynote_habit_date"),
+    )
+
+    id: str = Field(default_factory=_uuid, primary_key=True)
+    habit_id: str = Field(foreign_key="habit.id", index=True)
+    date: dt.date
+    text: str
+    updated_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
+
+    habit: Habit = Relationship(back_populates="notes")
 
 
 class Settings(SQLModel, table=True):

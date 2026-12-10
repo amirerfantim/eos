@@ -106,6 +106,20 @@ Each day with progress, oldest first (`from`/`to` optional). → `200`
 [{ "date": "2026-12-01", "count": 2 }, { "date": "2026-12-02", "count": 5 }]
 ```
 
+## Notes (one short note per habit per day)
+
+Kept separately from completions: clearing a day's count never loses its note,
+and a note can sit on a day with no progress. Deleted with the habit.
+
+### `PUT /habits/{id}/notes/{date}`
+`{ "text": "5 km, felt easy" }` (max 500 chars, trimmed). → `200`
+`{ "date": "2026-12-08", "text": "5 km, felt easy" }`. Empty text deletes the
+day's note → `204`. Idempotent. `404` if the habit is missing.
+
+### `GET /habits/{id}/notes?from=YYYY-MM-DD&to=YYYY-MM-DD`
+The habit's notes, newest day first (`from`/`to` optional).
+→ `200` `[{ "date": "2026-12-09", "text": "rainy" }, ...]`
+
 ## Statistics
 
 ### `GET /stats`

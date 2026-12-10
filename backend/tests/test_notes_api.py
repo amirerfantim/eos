@@ -1,0 +1,73 @@
+"""Day notes: one per habit per day, independent of the day's count."""
+
+from tests.conftest import TODAY
+
+
+async def test_set_list_update_and_clear(client, make_habit):
+    h = await make_habit()
+    url = f"/habits/{h['id']}/notes"
+    r = await client.put(f"{url}/2026-12-08", json={"text": "  5 km, easy  "})
+    assert r.status_code == 200 and r.json() == {
+        "date": "2026-12-08",
+        "text": "5 km, easy",
+    }
+    await client.put(f"{url}/2026-12-09", json={"text": "rainy"})
+    assert [n["date"] for n in (await client.get(url)).json()] == [
+        "2026-12-09",
+        "2026-12-08",
+    ]
+
+    r = await client.put(f"{url}/2026-12-08", json={"text": "10 km"})  # update
+    assert r.json()["text"] == "10 km"
+    notes = (await client.get(url)).json()
+    assert len(notes) == 2 and notes[1]["text"] == "10 km"
+
+    r = await client.put(f"{url}/2026-12-08", json={"text": "   "})  # clear
+    assert r.status_code == 204
+    assert [n["date"] for n in (await client.get(url)).json()] == ["2026-12-09"]
+
+
+async def test_note_is_independent_of_the_count(client, make_habit):
+    h = await make_habit()
+    hid = h["id"]
+    await client.put(f"/habits/{hid}/completions/{TODAY}", json={"count": 1})
+    await client.put(f"/habits/{hid}/notes/{TODAY}", json={"text": "felt good"})
+    await client.put(f"/habits/{hid}/completions/{TODAY}", json={"count": 0})
+    assert (await client.get(f"/habits/{hid}/notes")).json() == [
+        {"date": TODAY.isoformat(), "text": "felt good"}
+    ]
+
+
+async def test_range_filter(client, make_habit):
+    h = await make_habit()
+    url = f"/habits/{h['id']}/notes"
+    for d in ("2026-12-01", "2026-12-05", "2026-12-09"):
+        await client.put(f"{url}/{d}", json={"text": d})
+    r = await client.get(url, params={"from": "2026-12-02", "to": "2026-12-09"})
+    assert [n["date"] for n in r.json()] == ["2026-12-09", "2026-12-05"]
+
+
+async def test_validation_and_404(client, make_habit):
+    h = await make_habit()
+    url = f"/habits/{h['id']}/notes"
+    assert (
+        await client.put(f"{url}/{TODAY}", json={"text": "x" * 501})
+    ).status_code == 422
+    assert (
+        await client.put(f"{url}/{TODAY}", json={"text": "x" * 500})
+    ).status_code == 200
+    assert (await client.put(f"{url}/not-a-day", json={"text": "x"})).status_code == 422
+    assert (
+        await client.put("/habits/nope/notes/2026-12-01", json={"text": "x"})
+    ).status_code == 404
+    assert (await client.get("/habits/nope/notes")).status_code == 404
+
+
+async def test_notes_are_per_habit_and_deleted_with_it(client, make_habit):
+    a, b = await make_habit(name="A"), await make_habit(name="B")
+    await client.put(f"/habits/{a['id']}/notes/{TODAY}", json={"text": "a"})
+    await client.put(f"/habits/{b['id']}/notes/{TODAY}", json={"text": "b"})
+    assert (await client.get(f"/habits/{b['id']}/notes")).json()[0]["text"] == "b"
+    await client.delete(f"/habits/{a['id']}")
+    assert (await client.get(f"/habits/{a['id']}/notes")).status_code == 404
+    assert len((await client.get(f"/habits/{b['id']}/notes")).json()) == 1
