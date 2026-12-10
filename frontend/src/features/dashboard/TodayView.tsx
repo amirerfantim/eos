@@ -6,11 +6,12 @@ import { Archive, BarChart3, ChevronRight, CornerUpLeft, Plus, RotateCcw } from 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
-import { dateOnly, greeting, longDate, parseISO, todayISO } from '../../lib/date'
+import { greeting, longDate, parseISO, todayISO } from '../../lib/date'
 import { listContainer } from '../../lib/motion'
 import { ProgressRing } from '../completions/ProgressRing'
 import { AddHabitModal } from '../habits/AddHabitModal'
 import { DateStrip } from './DateStrip'
+import { dayProgress } from './dayProgress'
 import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
@@ -124,21 +125,11 @@ export function TodayView() {
   // Only habits that had already started by the viewed day count toward its
   // ring/percentage — a habit still shows in the list (for backfill) before
   // that, it just doesn't drag the day's rate down.
-  const startedHabits = useMemo(
-    () => orderedHabits.filter((h) => dateOnly(h.created_at) <= selectedDate),
+  const { counted: startedHabits, done: doneCount, progress } = useMemo(
+    () => dayProgress(orderedHabits, selectedDate),
     [orderedHabits, selectedDate],
   )
-  const doneCount = startedHabits.filter((h) => h.done_today).length
   const activeTotal = startedHabits.length
-  // Partial credit: each step toward a counted goal moves the ring (3 of 5 →
-  // 0.6 of that habit). Capped at 1 so overshooting a goal can't inflate it.
-  const progress =
-    activeTotal > 0
-      ? startedHabits.reduce(
-          (sum, h) => sum + (h.done_today ? 1 : Math.min(1, h.count_today / Math.max(1, h.target))),
-          0,
-        ) / activeTotal
-      : 0
 
   // Persist on drop; a ref keeps the callback reading the latest order.
   const orderRef = useRef<string[]>([])
