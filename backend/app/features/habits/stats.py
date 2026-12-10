@@ -10,9 +10,44 @@ A "period" is met when the counts within it sum to at least the target:
 Streaks are runs of consecutive *met periods* ending at the current one (or the
 previous one, if the current period isn't finished yet — so a streak isn't shown
 as broken before the day/week is over).
+
+A daily goal can be scheduled on some weekdays only (`days`, a Mon=bit0 …
+Sun=bit6 mask). Unscheduled days are rest days: they're skipped — they neither
+extend nor break a streak, and progress logged on them doesn't count toward it.
 """
 
 import datetime as dt
+
+ALL_DAYS = 0b1111111  # every weekday scheduled
+
+
+def is_scheduled(days: int, day: dt.date) -> bool:
+    """Whether `day`'s weekday is in the `days` mask (Mon = bit 0)."""
+    return bool(days >> day.weekday() & 1)
+
+
+def days_to_list(days: int) -> list[int]:
+    """Mask → sorted weekday numbers (0 = Monday … 6 = Sunday)."""
+    return [wd for wd in range(7) if days >> wd & 1]
+
+
+def list_to_days(weekdays: list[int]) -> int:
+    """Weekday numbers → mask."""
+    mask = 0
+    for wd in weekdays:
+        mask |= 1 << wd
+    return mask
+
+
+_BASE_MONDAY = dt.date(2000, 1, 3).toordinal()
+
+
+def _sched_index(day: dt.date, days: int) -> int:
+    """Position of a scheduled `day` in the sequence of all scheduled days, so
+    two scheduled days are consecutive iff their indices differ by 1."""
+    weeks = (day.toordinal() - _BASE_MONDAY) // 7
+    within = sum(1 for wd in range(day.weekday()) if days >> wd & 1)
+    return weeks * bin(days).count("1") + within
 
 
 def _week_start(day: dt.date) -> dt.date:
@@ -21,7 +56,11 @@ def _week_start(day: dt.date) -> dt.date:
 
 
 def compute_stats(
-    counts: dict[dt.date, int], today: dt.date, target: int, period: str
+    counts: dict[dt.date, int],
+    today: dt.date,
+    target: int,
+    period: str,
+    days: int = ALL_DAYS,
 ) -> tuple[bool, int, int, int]:
     """Return (done_today, count_today, current_streak, best_streak).
 
@@ -32,7 +71,7 @@ def compute_stats(
     """
     if period == "week":
         return _weekly_stats(counts, today, target)
-    return _daily_stats(counts, today, target)
+    return _daily_stats(counts, today, target, days or ALL_DAYS)
 
 
 def goal_fraction(met: bool, count: int, target: int) -> float:
@@ -47,7 +86,7 @@ def goal_fraction(met: bool, count: int, target: int) -> float:
 
 
 def _daily_stats(
-    counts: dict[dt.date, int], today: dt.date, target: int
+    counts: dict[dt.date, int], today: dt.date, target: int, days: int
 ) -> tuple[bool, int, int, int]:
     count_today = counts.get(today, 0)
     done_today = count_today >= target
@@ -55,16 +94,28 @@ def _daily_stats(
     def met(day: dt.date) -> bool:
         return counts.get(day, 0) >= target
 
-    # Walk back from today (or yesterday if today isn't met yet).
+    # Walk back over scheduled days from today (or yesterday, if today isn't
+    # met yet or is a rest day), skipping rest days.
     current = 0
-    cursor = today if done_today else today - dt.timedelta(days=1)
-    while met(cursor):
-        current += 1
-        cursor -= dt.timedelta(days=1)
+    if counts:
+        earliest = min(counts)
+        cursor = today
+        if not (is_scheduled(days, today) and done_today):
+            cursor -= dt.timedelta(days=1)
+        while cursor >= earliest:
+            if is_scheduled(days, cursor):
+                if not met(cursor):
+                    break
+                current += 1
+            cursor -= dt.timedelta(days=1)
 
-    # Longest run of consecutive met days ever.
-    met_days = sorted(d for d, c in counts.items() if c >= target)
-    best = _longest_run(met_days, dt.timedelta(days=1))
+    # Longest run of consecutive met *scheduled* days ever.
+    met_idx = sorted(
+        _sched_index(d, days)
+        for d, c in counts.items()
+        if c >= target and is_scheduled(days, d)
+    )
+    best = _longest_run(met_idx, 1)
 
     return done_today, count_today, current, best
 
@@ -99,13 +150,17 @@ def _weekly_stats(
         cursor -= dt.timedelta(weeks=1)
 
     met_weeks = sorted(w for w, total in all_weeks.items() if total >= target)
-    best = _longest_run(met_weeks, dt.timedelta(weeks=1))
+    best = _longest_run([_week_no(w) for w in met_weeks], 1)
 
     return done_today, count_today, current, best
 
 
-def _longest_run(ordered: list[dt.date], step: dt.timedelta) -> int:
-    """Longest run of consecutive dates (spaced by `step`) in a sorted list."""
+def _week_no(monday: dt.date) -> int:
+    return (monday.toordinal() - _BASE_MONDAY) // 7
+
+
+def _longest_run(ordered: list[int], step: int) -> int:
+    """Longest run of consecutive values (spaced by `step`) in a sorted list."""
     if not ordered:
         return 0
     run = best = 1

@@ -11,8 +11,14 @@ from collections import defaultdict
 from sqlalchemy import and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.habits import stats
 from app.features.habits.schemas import HabitCreate, HabitReorder, HabitUpdate
 from app.models import Completion, Habit
+
+
+def _days_mask(days: list[int], period: str) -> int:
+    """Wire weekday list → stored mask; weekly goals are always every day."""
+    return stats.ALL_DAYS if period == "week" else stats.list_to_days(days)
 
 
 async def list_habits(session: AsyncSession) -> list[Habit]:
@@ -85,8 +91,10 @@ async def create_habit(
     late at night, or early morning east of UTC, on the wrong day.)
     """
     max_order = await session.scalar(select(func.max(Habit.order)))
+    fields = data.model_dump()
+    fields["days"] = _days_mask(fields["days"], fields["period"])
     habit = Habit(
-        **data.model_dump(),
+        **fields,
         order=(max_order or 0) + 1,
         created_at=dt.datetime.combine(started_on, dt.time.min, tzinfo=dt.UTC),
     )
@@ -113,8 +121,13 @@ async def update_habit(session: AsyncSession, habit: Habit, data: HabitUpdate) -
                 and_(Completion.habit_id == habit.id, Completion.date < started_on)
             )
         )
+    days = fields.pop("days", None)
     for field, value in fields.items():
         setattr(habit, field, value)
+    if days is not None:
+        habit.days = stats.list_to_days(days)
+    if habit.period == "week":
+        habit.days = stats.ALL_DAYS  # a weekly goal has no rest days
     session.add(habit)
     await session.commit()
     await session.refresh(habit)

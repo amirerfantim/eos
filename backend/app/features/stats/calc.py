@@ -43,11 +43,16 @@ class HabitData:
     target: int
     period: str  # "day" | "week"
     counts: dict[dt.date, int] = field(default_factory=dict)
+    days: int = 0b1111111  # scheduled weekdays (daily goals), Mon = bit 0
+
+    def scheduled(self, day: dt.date) -> bool:
+        return self.period == "week" or bool(self.days >> day.weekday() & 1)
 
 
 def day_credits(h: HabitData, until: dt.date) -> dict[dt.date, float]:
     """Credit for each habit-day from the start through `until` (inclusive),
-    stopping before the archive day."""
+    stopping before the archive day. A daily goal's rest days aren't
+    habit-days (they're left out, like on the rings)."""
     end = until if h.archived is None else min(until, h.archived - ONE_DAY)
     target = max(1, h.target)
     out: dict[dt.date, float] = {}
@@ -60,7 +65,7 @@ def day_credits(h: HabitData, until: dt.date) -> dict[dt.date, float]:
                 week, week_sum = monday(day), 0
             week_sum += count
             out[day] = min(1.0, week_sum / target)
-        else:
+        elif h.scheduled(day):
             out[day] = min(1.0, count / target)
         day += ONE_DAY
     return out
@@ -120,15 +125,16 @@ def by_weekday(per_habit: list[dict[dt.date, float]]) -> list[tuple[float | None
 
 
 def met_periods(h: HabitData) -> list[dt.date]:
-    """Dates of met periods: days for a daily goal; for a weekly goal, each met
-    week dated by its Thursday (ISO rule — the month holding most of it)."""
+    """Dates of met periods: scheduled days for a daily goal (a rest day done
+    anyway isn't a met goal); for a weekly goal, each met week dated by its
+    Thursday (ISO rule — the month holding most of it)."""
     target = max(1, h.target)
     if h.period == "week":
         weeks: dict[dt.date, int] = defaultdict(int)
         for day, c in h.counts.items():
             weeks[monday(day)] += c
         return sorted(w + dt.timedelta(days=3) for w, c in weeks.items() if c >= target)
-    return sorted(d for d, c in h.counts.items() if c >= target)
+    return sorted(d for d, c in h.counts.items() if c >= target and h.scheduled(d))
 
 
 def best_month(met: list[dt.date]) -> tuple[dt.date, int] | None:

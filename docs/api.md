@@ -15,6 +15,10 @@ the timezone stored in settings (the frontend syncs the browser's timezone).
 A habit has a goal: do it `target` times per `period` (`"day"` or `"week"`;
 weeks are ISO, Mon–Sun). `target: 1, period: "day"` is the classic yes/no
 habit. `unit` is a display label for the count (`null` → "times").
+A daily goal can run on some weekdays only: `days` lists them (0 = Mon …
+6 = Sun; default all). Other days are **rest days**: they don't count toward
+day rates or statistics and neither extend nor break a streak (progress logged
+on them is kept, just not counted). Weekly goals always have all days.
 `created_at`'s date is the habit's **start day** — it only counts toward day
 rates from then on.
 
@@ -33,9 +37,11 @@ earlier days (with `archived_at` set).
     "target": 5,
     "period": "day",
     "unit": "pages",
+    "days": [0, 1, 2, 3, 4, 5, 6],
     "order": 0,
     "created_at": "2026-12-01T00:00:00Z",
     "archived_at": null,     // set → archived from that day on
+    "scheduled_today": true, // false on a rest day (for `on`)
     "done_today": false,     // current period's target met
     "count_today": 3,        // progress in the current day / week-to-date
     "current_streak": 2,     // consecutive met periods (days or weeks)
@@ -46,8 +52,9 @@ earlier days (with `archived_at` set).
 
 ### `GET /habits/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`
 Per-day tally for the date-strip rings (max 400 days; `400` if `to < from` or
-the range is too wide). Only habits started by that day, and not yet archived
-on it, count — so archiving never changes past days.
+the range is too wide). Only habits started by that day, not yet archived on
+it, and scheduled on it (not a rest day) count — so archiving never changes
+past days.
 ```json
 [{ "date": "2026-12-10", "done": 1, "total": 3, "progress": 1.6 }]
 ```
@@ -56,14 +63,15 @@ habit adds `min(1, count / target)`). Ring fill = `progress / total`.
 
 ### `POST /habits`
 ```json
-{ "name": "Read", "color": "#8b5cf6", "icon": "📖", "target": 5, "period": "day", "unit": "pages" }
+{ "name": "Read", "color": "#8b5cf6", "icon": "📖", "target": 5, "period": "day", "unit": "pages", "days": [0, 2, 4] }
 ```
-`target`/`period`/`unit` are optional (default `1` / `"day"` / `null`). Starts
+`target`/`period`/`unit`/`days` are optional (default `1` / `"day"` / `null` /
+every day). Starts
 today. → `201` with the habit (as above). `422` on invalid input.
 
 ### `PATCH /habits/{id}`
 Partial update: any of `name`, `color`, `icon`, `target`, `period`, `unit`,
-`order`, `started_on`. `started_on` moves the start day (`400` if in the
+`days`, `order`, `started_on`. `started_on` moves the start day (`400` if in the
 future); moving it later deletes progress logged before the new day.
 → `200` with the habit. `404` if not found.
 
