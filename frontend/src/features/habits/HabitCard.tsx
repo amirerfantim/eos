@@ -11,7 +11,7 @@
 // native, no-JS-in-the-way scrolling.
 
 import { Reorder, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion'
-import { Archive, BarChart3, Flame, GripVertical, History, Minus, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
+import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { Habit } from '../../api/types'
 import { dateOnly } from '../../lib/date'
@@ -72,6 +72,8 @@ export function HabitCard({
   // Archived later (seen on an earlier day): a read-only record — restore it to
   // change anything. Mirrors the archived detail view.
   const locked = Boolean(habit.archived_at)
+  // An unscheduled weekday: doesn't count toward the day; can still be logged.
+  const restDay = !habit.scheduled_today && !notStarted && !locked
 
   // Running count during an interaction (a tap, or a long-press auto-repeat).
   // Re-synced to the live value at the start of each gesture; ticks advance it
@@ -343,7 +345,7 @@ export function HabitCard({
           // from the dedicated grip handle, never from the card body.
           touchAction: 'pan-y',
         }}
-        animate={{ opacity: notStarted ? 0.62 : 1 }}
+        animate={{ opacity: notStarted ? 0.62 : restDay ? 0.72 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
         onClick={handleSurfaceClick}
@@ -439,6 +441,18 @@ export function HabitCard({
               <>
                 <Archive size={13} />
                 <span className="truncate">archived</span>
+              </>
+            ) : restDay ? (
+              <>
+                <Coffee size={13} />
+                <span className="truncate">rest day</span>
+                {habit.current_streak > 0 && (
+                  // the streak is safe on a rest day — show it's still alive
+                  <span className="flex flex-none items-center gap-0.5 opacity-80">
+                    · <Flame size={12} style={{ color: habit.color }} />
+                    {habit.current_streak}
+                  </span>
+                )}
               </>
             ) : notStarted ? (
               <>

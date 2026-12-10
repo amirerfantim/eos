@@ -25,6 +25,8 @@ interface Props {
   period: Period
   /** display label for the count ("glasses"); defaults to "times" */
   unit?: string | null
+  /** scheduled weekdays (0 = Mon) of a daily goal; other days are rest days */
+  schedule?: number[]
   /** habit accent */
   color: string
   /** earliest day with loaded data — paging stops here */
@@ -51,7 +53,7 @@ function fit(width: number) {
   return { weeks, cell }
 }
 
-export function Heatmap({ days, today, target, period, unit, color, earliest, readOnly = false, onSet }: Props) {
+export function Heatmap({ days, today, target, period, unit, schedule, color, earliest, readOnly = false, onSet }: Props) {
   const reduce = useReducedMotion()
   const binary = target === 1
   const weekly = period === 'week'
@@ -124,6 +126,13 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
 
   const doneBg = `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 55%, white))`
   const doneGlow = `0 0 8px -1px ${color}`
+  const isRest = (date: Date) => !!schedule && !schedule.includes((date.getDay() + 6) % 7)
+  // Rest day with nothing logged: soft diagonal hatch, so it reads "off", not "missed".
+  const restStyle: React.CSSProperties = {
+    background:
+      'repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--line) 90%, transparent) 3px 4px)',
+    boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent)',
+  }
   const cellStyle = (count: number): React.CSSProperties => {
     const f = fraction(count, target)
     // A daily goal "glows" only when met; a weekly habit's day can't be met on
@@ -231,9 +240,10 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
                       const future = iso > todayStr || iso < earliestStr
                       const count = counts.get(iso) ?? 0
                       const isSel = iso === sel
+                      const rest = isRest(date)
                       const label = `${prettyDate(date)} — ${
                         binary ? (count > 0 ? 'done' : 'not done') : weekly ? `${count} ${unitLabel} (goal ${target} a week)` : `${count} of ${target}`
-                      }`
+                      }${rest ? ', rest day' : ''}`
                       return (
                         <motion.button
                           key={iso}
@@ -251,7 +261,7 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
                             height: cell,
                             cursor: future || readOnly ? 'default' : 'pointer',
                             opacity: future ? 0.22 : 1,
-                            ...cellStyle(count),
+                            ...(rest && count <= 0 ? restStyle : cellStyle(count)),
                             outline: isSel ? `2px solid ${color}` : iso === todayStr ? '1.5px solid var(--ink-muted)' : 'none',
                             outlineOffset: isSel ? 1.5 : 1,
                           }}
@@ -341,6 +351,12 @@ export function Heatmap({ days, today, target, period, unit, color, earliest, re
         ))}
         <span className="rounded-[3px]" style={{ width: 11, height: 11, background: doneBg }} />
         <span>{weekly ? 'More' : 'Met'}</span>
+        {schedule && schedule.length < 7 && (
+          <>
+            <span className="ml-1 rounded-[3px]" style={{ width: 11, height: 11, ...restStyle }} />
+            <span>Rest</span>
+          </>
+        )}
         <span className="ml-auto">{readOnly ? 'Read-only' : binary ? 'Tap a day to toggle' : 'Tap a day to edit'}</span>
       </div>
     </div>

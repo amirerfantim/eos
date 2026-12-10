@@ -27,6 +27,13 @@ describe('goal progress', () => {
     expect(metPeriods(d, 5, 'day', '2026-11')).toBe(0)
   })
 
+  it('ignores goals met on rest days', () => {
+    // Mon Dec 7 met, Tue Dec 8 met (rest day on a Mon/Wed/Fri schedule).
+    const d = days([['2026-12-07', 1], ['2026-12-08', 1]])
+    expect(metPeriods(d, 1, 'day', '', [0, 2, 4])).toBe(1)
+    expect(metPeriods(d, 1, 'day')).toBe(2)
+  })
+
   it('counts met weeks, dated by their Thursday', () => {
     // Week of Mon Nov 30 is met (1 + 2) and mostly in December.
     const d = days([['2026-12-01', 1], ['2026-12-03', 2], ['2026-12-08', 1]])

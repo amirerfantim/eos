@@ -24,6 +24,7 @@ import { useScrollLock } from '../../lib/scrollLock'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
 import { useCompletions, useSetDayCount } from '../completions/queries'
+import { formatGoal } from './constants'
 import { useUpdateHabit } from './queries'
 
 interface Props {
@@ -67,8 +68,8 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
   // Count *met* periods (days for a daily goal, weeks for a weekly one), the
   // same rule the backend uses for streaks — a 1-of-5 day isn't "done".
   const weekly = habit.period === 'week'
-  const total = metPeriods(days, habit.target, habit.period)
-  const thisMonth = metPeriods(days, habit.target, habit.period, to.slice(0, 7))
+  const total = metPeriods(days, habit.target, habit.period, '', habit.days)
+  const thisMonth = metPeriods(days, habit.target, habit.period, to.slice(0, 7), habit.days)
   const periodUnit = (n: number) => (weekly ? (n === 1 ? 'week' : 'weeks') : n === 1 ? 'day' : 'days')
 
   return (
@@ -110,6 +111,10 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate font-display text-xl tracking-tight">{habit.name}</div>
+            {/* wraps rather than truncating — the schedule is the useful part */}
+            <div className="nums text-[0.72rem] leading-snug text-muted">
+              {formatGoal(habit.target, habit.period, habit.unit, habit.days)}
+            </div>
           </div>
           {archived ? (
             <motion.button
@@ -177,6 +182,7 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
             target={habit.target}
             period={habit.period}
             unit={habit.unit}
+            schedule={habit.period === 'day' ? habit.days : undefined}
             color={habit.color}
             earliest={earliest}
             readOnly={archived}

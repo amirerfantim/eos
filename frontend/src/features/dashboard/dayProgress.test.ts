@@ -13,6 +13,8 @@ const habit = (over: Partial<Habit>): Habit => ({
   target: 1,
   period: 'day',
   unit: null,
+  days: [0, 1, 2, 3, 4, 5, 6],
+  scheduled_today: true,
   done_today: false,
   count_today: 0,
   current_streak: 0,
@@ -40,6 +42,13 @@ describe('dayProgress (Today ring)', () => {
     const r = dayProgress([habit({ created_at: '2026-12-11T00:00:00Z', done_today: true }), habit({})], '2026-12-10')
     expect(r.counted).toHaveLength(1)
     expect(r.progress).toBe(0)
+  })
+
+  it('leaves out habits on their rest day', () => {
+    const r = dayProgress([habit({ scheduled_today: false, done_today: true }), habit({ done_today: true })], '2026-12-10')
+    expect(r.counted).toHaveLength(1)
+    expect(r.done).toBe(1)
+    expect(r.progress).toBe(1)
   })
 
   it('is zero with nothing to count', () => {
