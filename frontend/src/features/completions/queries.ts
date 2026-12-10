@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
+import type { DayCount } from '../../api/types'
 import { habitKeys } from '../habits/queries'
 
 export const completionKeys = {
@@ -9,7 +10,7 @@ export const completionKeys = {
     ['completions', habitId, from, to] as const,
 }
 
-/** Completed dates (as 'YYYY-MM-DD' strings) for a habit within [from, to]. */
+/** Each day's progress count for a habit within [from, to]. */
 export function useCompletions(habitId: string, from: string, to: string) {
   return useQuery({
     queryKey: completionKeys.range(habitId, from, to),
@@ -17,22 +18,28 @@ export function useCompletions(habitId: string, from: string, to: string) {
   })
 }
 
-/** Toggle a specific day's completion (heatmap backfill), optimistic.
- * `target` is the habit's per-day goal — marking a day sets it fully met. */
-export function useSetCompletion(habitId: string, from: string, to: string, target: number) {
+/** Set one day's exact count (heatmap backfill/edit), optimistic.
+ *
+ *  Absolute counts, so a repeat is harmless. Writes for a habit run one at a
+ *  time (mutation `scope`), so rapid taps can't land out of order, and the
+ *  refetch waits until the last one settles so it can't flash a stale value
+ *  between taps. */
+export function useSetDayCount(habitId: string, from: string, to: string) {
   const qc = useQueryClient()
   const key = completionKeys.range(habitId, from, to)
+  const mutationKey = ['set-day-count', habitId] as const
   return useMutation({
-    mutationFn: ({ date, done }: { date: string; done: boolean }) =>
-      api.setCompletion(habitId, date, done ? target : 0),
-    onMutate: async ({ date, done }) => {
+    mutationKey,
+    scope: { id: `set-day-count-${habitId}` },
+    mutationFn: ({ date, count }: { date: string; count: number }) =>
+      api.setCompletion(habitId, date, count),
+    onMutate: async ({ date, count }) => {
       await qc.cancelQueries({ queryKey: key })
-      const prev = qc.getQueryData<string[]>(key)
-      qc.setQueryData<string[]>(key, (old) => {
-        const set = new Set(old ?? [])
-        if (done) set.add(date)
-        else set.delete(date)
-        return [...set].sort()
+      const prev = qc.getQueryData<DayCount[]>(key)
+      qc.setQueryData<DayCount[]>(key, (old = []) => {
+        const rest = old.filter((d) => d.date !== date)
+        const next = count > 0 ? [...rest, { date, count }] : rest
+        return next.sort((a, b) => a.date.localeCompare(b.date))
       })
       return { prev }
     },
@@ -40,8 +47,11 @@ export function useSetCompletion(habitId: string, from: string, to: string, targ
       if (ctx?.prev) qc.setQueryData(key, ctx.prev)
     },
     onSettled: () => {
+      // Still more writes queued for this habit → let the last one refetch.
+      if (qc.isMutating({ mutationKey }) > 1) return
       qc.invalidateQueries({ queryKey: key })
-      qc.invalidateQueries({ queryKey: habitKeys.all }) // streak may change
+      qc.invalidateQueries({ queryKey: habitKeys.all }) // streak / today's card
+      qc.invalidateQueries({ queryKey: ['day-summary'] }) // date-strip rings
     },
   })
 }
