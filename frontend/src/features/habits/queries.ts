@@ -126,6 +126,20 @@ export function useRestoreHabit() {
   })
 }
 
+/** Pause / resume. Changes which days count, so the rings, heatmap and
+ *  statistics refresh too. */
+export function usePauseHabit() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, until }: { id: string; until: string | null }) =>
+      until ? api.pauseHabit(id, until) : api.resumeHabit(id),
+    onSettled: () => {
+      invalidateAfterSetChange(qc)
+      qc.invalidateQueries({ queryKey: ['stats'] })
+    },
+  })
+}
+
 /** Delete a habit forever, history included (only offered from the archive). */
 export function useDeleteHabit() {
   const qc = useQueryClient()

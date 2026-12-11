@@ -44,15 +44,22 @@ class HabitData:
     period: str  # "day" | "week"
     counts: dict[dt.date, int] = field(default_factory=dict)
     days: int = 0b1111111  # scheduled weekdays (daily goals), Mon = bit 0
+    pauses: list[tuple[dt.date, dt.date]] = field(default_factory=list)
+
+    def paused(self, day: dt.date) -> bool:
+        return any(a <= day <= b for a, b in self.pauses)
 
     def scheduled(self, day: dt.date) -> bool:
+        """Whether `day` is a habit-day: not a rest day, not paused."""
+        if self.paused(day):
+            return False
         return self.period == "week" or bool(self.days >> day.weekday() & 1)
 
 
 def day_credits(h: HabitData, until: dt.date) -> dict[dt.date, float]:
     """Credit for each habit-day from the start through `until` (inclusive),
-    stopping before the archive day. A daily goal's rest days aren't
-    habit-days (they're left out, like on the rings)."""
+    stopping before the archive day. Rest days (daily goals) and paused days
+    aren't habit-days (they're left out, like on the rings)."""
     end = until if h.archived is None else min(until, h.archived - ONE_DAY)
     target = max(1, h.target)
     out: dict[dt.date, float] = {}
@@ -63,8 +70,9 @@ def day_credits(h: HabitData, until: dt.date) -> dict[dt.date, float]:
         if h.period == "week":
             if monday(day) != week:
                 week, week_sum = monday(day), 0
-            week_sum += count
-            out[day] = min(1.0, week_sum / target)
+            week_sum += count  # progress on a paused day still adds up
+            if not h.paused(day):
+                out[day] = min(1.0, week_sum / target)
         elif h.scheduled(day):
             out[day] = min(1.0, count / target)
         day += ONE_DAY

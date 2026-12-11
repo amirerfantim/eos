@@ -101,6 +101,13 @@ export const api = {
   /** Archive from today on — hidden from the list, history kept. */
   archiveHabit: (id: string) => request<Habit>(`/habits/${id}/archive`, { method: 'POST' }),
 
+  /** Pause from today through `until` (inclusive); already paused → new end. */
+  pauseHabit: (id: string, until: string) =>
+    request<Habit>(`/habits/${id}/pause`, { method: 'POST', body: JSON.stringify({ until }) }),
+
+  /** End the current pause; today counts again. */
+  resumeHabit: (id: string) => request<Habit>(`/habits/${id}/resume`, { method: 'POST' }),
+
   /** Bring an archived habit back (to the end of the list). */
   restoreHabit: (id: string) => request<Habit>(`/habits/${id}/restore`, { method: 'POST' }),
 

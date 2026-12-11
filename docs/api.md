@@ -130,6 +130,24 @@ count it. Idempotent (keeps the first archive day). → `200` with the habit.
 ### `POST /habits/{id}/restore`
 Un-archive; it goes to the end of the list. → `200` with the habit.
 
+### `POST /habits/{id}/pause`
+`{ "until": "YYYY-MM-DD" }` → pauses from today through `until` (inclusive),
+e.g. for a holiday. **Paused days are like rest days**: left out of day rates
+(rings, summary, statistics) and they neither extend nor break a streak
+(progress logged on them is kept, just not counted). For a weekly goal, a week
+touched by a pause is skipped unless its goal was met anyway (then it counts).
+Already paused → the current pause just gets the new end. `400` if `until` is
+before today, 365+ days away, or the habit is archived.
+Returns the habit (`HabitWithStats`).
+
+### `POST /habits/{id}/resume`
+Ends the current pause: today counts again (the pause's end becomes
+yesterday; a pause that started today is removed). Idempotent.
+
+Every habit in a response carries `paused_today` (the reckoned day is inside a
+pause), `paused_until` (that pause's last day, or `null`) and `pauses` (every
+pause, oldest first: `[{ "start": "...", "end": "..." }]`).
+
 ### `GET /habits/archived`
 Archived habits, most recently archived first, with stats as of today.
 
@@ -196,7 +214,7 @@ weekly-goal habit). Rates are `null` where there are no habit-days.
 ### `GET /backup/export`
 Download a full backup (attachment `eos-backup-YYYY-MM-DD.json`): every habit
 (archived too) with its goal, `days`, `started_on`, `archived_on`, every day's
-count and every note. No IDs.
+count, every note and every pause (`pauses`, optional — older files have none). No IDs.
 ```json
 { "format": "eos-backup", "version": 1, "exported_at": "...", "timezone": "Europe/Berlin",
   "habits": [{ "name": "Run", "icon": "🏃", "color": "#38bdf8", "target": 5, "period": "day",

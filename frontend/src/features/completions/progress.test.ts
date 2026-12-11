@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countMap, fraction, metPeriods, weekKey, weekTotals } from './progress'
+import { countMap, fraction, isPaused, metPeriods, weekKey, weekTotals } from './progress'
 
 const days = (pairs: [string, number][]) => pairs.map(([date, count]) => ({ date, count }))
 
@@ -32,6 +32,15 @@ describe('goal progress', () => {
     const d = days([['2026-12-07', 1], ['2026-12-08', 1]])
     expect(metPeriods(d, 1, 'day', '', [0, 2, 4])).toBe(1)
     expect(metPeriods(d, 1, 'day')).toBe(2)
+  })
+
+  it('ignores goals met on paused days', () => {
+    const d = days([['2026-12-07', 1], ['2026-12-08', 1], ['2026-12-09', 1]])
+    const pauses = [{ start: '2026-12-08', end: '2026-12-08' }]
+    expect(metPeriods(d, 1, 'day', '', undefined, pauses)).toBe(2)
+    expect(isPaused(pauses, '2026-12-08')).toBe(true)
+    expect(isPaused(pauses, '2026-12-09')).toBe(false)
+    expect(isPaused(undefined, '2026-12-09')).toBe(false)
   })
 
   it('counts met weeks, dated by their Thursday', () => {

@@ -9,7 +9,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   Flame,
+  PauseCircle,
   Pencil,
+  Play,
   RotateCcw,
   Trophy,
 } from 'lucide-react'
@@ -29,7 +31,7 @@ import { NotesPanel } from '../notes/NotesPanel'
 import { useNotes } from '../notes/queries'
 import { useCompletions, useSetDayCount } from '../completions/queries'
 import { formatGoal } from './constants'
-import { useUpdateHabit } from './queries'
+import { usePauseHabit, useUpdateHabit } from './queries'
 
 interface Props {
   habit: Habit | null
@@ -78,8 +80,8 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
   // Count *met* periods (days for a daily goal, weeks for a weekly one), the
   // same rule the backend uses for streaks — a 1-of-5 day isn't "done".
   const weekly = habit.period === 'week'
-  const total = metPeriods(days, habit.target, habit.period, '', habit.days)
-  const thisMonth = metPeriods(days, habit.target, habit.period, to.slice(0, 7), habit.days)
+  const total = metPeriods(days, habit.target, habit.period, '', habit.days, habit.pauses)
+  const thisMonth = metPeriods(days, habit.target, habit.period, to.slice(0, 7), habit.days, habit.pauses)
   const periodUnit = (n: number) => (weekly ? (n === 1 ? 'week' : 'weeks') : n === 1 ? 'day' : 'days')
 
   return (
@@ -186,6 +188,11 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
         <div className="mt-3">
           <StartDateField habit={habit} readOnly={archived} />
         </div>
+        {!archived && (
+          <div className="mt-3">
+            <PauseField habit={habit} />
+          </div>
+        )}
 
         {/* heatmap */}
         <div className="mt-7">
@@ -197,6 +204,7 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
             period={habit.period}
             unit={habit.unit}
             schedule={habit.period === 'day' ? habit.days : undefined}
+            pauses={habit.pauses}
             color={habit.color}
             earliest={earliest}
             readOnly={archived}
@@ -288,6 +296,144 @@ function StartDateField({ habit, readOnly = false }: { habit: Habit; readOnly?: 
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+const PAUSE_CHOICES = [
+  { label: '3 days', days: 3 },
+  { label: '1 week', days: 7 },
+  { label: '2 weeks', days: 14 },
+  { label: '1 month', days: 30 },
+]
+const MAX_PAUSE_DAYS = 365
+
+const fmtDay = (iso: string) => parseISO(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+/** Pause for a holiday or a sick week: pick how long (it ends by itself), or
+ *  resume early. Paused days are like rest days — they don't count. */
+function PauseField({ habit }: { habit: Habit }) {
+  const mutation = usePauseHabit()
+  const today = todayISO()
+  // The pause covering *today* (the detail can be opened from a past day).
+  const current = habit.pauses.find((p) => p.start <= today && today <= p.end)
+  const [choosing, setChoosing] = useState(false)
+  const pause = (until: string) => {
+    if (!requireOnline()) return
+    mutation.mutate({ id: habit.id, until }, { onSuccess: () => setChoosing(false) })
+  }
+  const resume = () => requireOnline() && mutation.mutate({ id: habit.id, until: null })
+  // "3 days" = today and the next two.
+  const untilFor = (days: number) => isoDate(addDays(parseISO(today), days - 1))
+  const left = current ? Math.round((parseISO(current.end).getTime() - parseISO(today).getTime()) / 86_400_000) + 1 : 0
+  const accent = { background: `color-mix(in srgb, ${habit.color} 16%, var(--surface))` }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2, duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+      className="rounded-2xl border p-4"
+      style={{ background: 'var(--surface-2)', borderColor: 'var(--line)' }}
+      role="group"
+      aria-label="Pause"
+    >
+      <div className="flex items-center gap-3">
+        <span
+          className="grid h-9 w-9 flex-none place-items-center rounded-full"
+          style={{ background: `color-mix(in srgb, ${habit.color} 20%, var(--surface))`, color: habit.color }}
+        >
+          <PauseCircle size={16} />
+        </span>
+        <span className="min-w-0 flex-1">
+          {current ? (
+            <>
+              <span className="block text-[0.72rem] text-muted">Paused</span>
+              <span className="nums block truncate text-sm font-semibold text-ink">until {fmtDay(current.end)}</span>
+              <span className="nums block text-[0.72rem] leading-snug text-muted">
+                {left === 1 ? 'Last day today' : `${left} days left`} · streak is safe
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="block text-sm font-semibold text-ink">Pause</span>
+              <span className="block text-[0.72rem] leading-snug text-muted">Holiday or sick? Paused days don’t count.</span>
+            </>
+          )}
+        </span>
+        {current ? (
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={resume}
+            disabled={mutation.isPending}
+            className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-50"
+            style={accent}
+          >
+            <Play size={13} style={{ color: habit.color }} />
+            Resume
+          </motion.button>
+        ) : (
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setChoosing((c) => !c)}
+            aria-expanded={choosing}
+            className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-ink"
+            style={accent}
+          >
+            {choosing ? 'Cancel' : 'Pause'}
+          </motion.button>
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {choosing && !current && (
+          <motion.div
+            key="choices"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="pt-3 text-[0.72rem] text-muted">Pause for…</div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {PAUSE_CHOICES.map((c) => (
+                <motion.button
+                  key={c.days}
+                  whileTap={{ scale: 0.95 }}
+                  disabled={mutation.isPending}
+                  onClick={() => pause(untilFor(c.days))}
+                  title={`Until ${fmtDay(untilFor(c.days))}`}
+                  className="nums rounded-full border px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-line/40 disabled:opacity-50"
+                  style={{ borderColor: 'var(--line)' }}
+                >
+                  {c.label}
+                </motion.button>
+              ))}
+              <label
+                className="relative flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-line/40"
+                style={{ borderColor: 'var(--line)' }}
+              >
+                <CalendarDays size={13} style={{ color: habit.color }} />
+                Until a date…
+                {/* native picker over the chip: the phone's own date wheel */}
+                <input
+                  type="date"
+                  min={today}
+                  max={untilFor(MAX_PAUSE_DAYS)}
+                  onChange={(e) => e.target.value && pause(e.target.value)}
+                  aria-label="Pause until"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                />
+              </label>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {mutation.isError && (
+        <p role="alert" className="mt-2 text-xs" style={{ color: '#fb7185' }}>
+          {(mutation.error as ApiError | null)?.message ?? 'Couldn’t change the pause.'}
+        </p>
+      )}
+    </motion.div>
   )
 }
 

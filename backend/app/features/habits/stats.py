@@ -17,6 +17,7 @@ extend nor break a streak, and progress logged on them doesn't count toward it.
 """
 
 import datetime as dt
+from collections.abc import Sequence
 
 ALL_DAYS = 0b1111111  # every weekday scheduled
 
@@ -55,12 +56,21 @@ def _week_start(day: dt.date) -> dt.date:
     return day - dt.timedelta(days=day.weekday())
 
 
+Pause = tuple[dt.date, dt.date]  # (first day, last day), inclusive
+
+
+def is_paused(pauses: Sequence[Pause], day: dt.date) -> bool:
+    return any(start <= day <= end for start, end in pauses)
+
+
 def compute_stats(
     counts: dict[dt.date, int],
     today: dt.date,
     target: int,
     period: str,
     days: int = ALL_DAYS,
+    pauses: Sequence[Pause] = (),
+    with_best: bool = True,
 ) -> tuple[bool, int, int, int]:
     """Return (done_today, count_today, current_streak, best_streak).
 
@@ -68,10 +78,14 @@ def compute_stats(
     - count_today:  progress within the current period (today's count for a
                     daily goal; the running week total for a weekly goal).
     - current_streak / best_streak: consecutive met periods.
+
+    Paused days (`pauses`) are like rest days: skipped. A week touched by a
+    pause is skipped unless its goal was met anyway (then it counts).
+    `with_best=False` skips the all-time best (0), for callers that ignore it.
     """
     if period == "week":
-        return _weekly_stats(counts, today, target)
-    return _daily_stats(counts, today, target, days or ALL_DAYS)
+        return _weekly_stats(counts, today, target, pauses, with_best)
+    return _daily_stats(counts, today, target, days or ALL_DAYS, pauses, with_best)
 
 
 def goal_fraction(met: bool, count: int, target: int) -> float:
@@ -86,42 +100,62 @@ def goal_fraction(met: bool, count: int, target: int) -> float:
 
 
 def _daily_stats(
-    counts: dict[dt.date, int], today: dt.date, target: int, days: int
+    counts: dict[dt.date, int],
+    today: dt.date,
+    target: int,
+    days: int,
+    pauses: Sequence[Pause],
+    with_best: bool,
 ) -> tuple[bool, int, int, int]:
     count_today = counts.get(today, 0)
     done_today = count_today >= target
 
+    def counted(day: dt.date) -> bool:  # a scheduled, unpaused day
+        return is_scheduled(days, day) and not is_paused(pauses, day)
+
     def met(day: dt.date) -> bool:
         return counts.get(day, 0) >= target
 
-    # Walk back over scheduled days from today (or yesterday, if today isn't
-    # met yet or is a rest day), skipping rest days.
+    # Walk back over counted days from today (or yesterday, if today isn't
+    # met yet or doesn't count), skipping rest and paused days.
     current = 0
     if counts:
         earliest = min(counts)
         cursor = today
-        if not (is_scheduled(days, today) and done_today):
+        if not (counted(today) and done_today):
             cursor -= dt.timedelta(days=1)
         while cursor >= earliest:
-            if is_scheduled(days, cursor):
+            if counted(cursor):
                 if not met(cursor):
                     break
                 current += 1
             cursor -= dt.timedelta(days=1)
 
-    # Longest run of consecutive met *scheduled* days ever.
-    met_idx = sorted(
-        _sched_index(d, days)
-        for d, c in counts.items()
-        if c >= target and is_scheduled(days, d)
-    )
-    best = _longest_run(met_idx, 1)
+    best = 0
+    if with_best:
+        met_days = sorted(d for d, c in counts.items() if c >= target and counted(d))
+        if not pauses:
+            # Fast path: the schedule repeats weekly, so index arithmetic works.
+            best = _longest_run([_sched_index(d, days) for d in met_days], 1)
+        elif met_days:
+            # Pauses don't repeat: walk the days, skipping uncounted ones.
+            run = 0
+            day = met_days[0]
+            while day <= met_days[-1]:
+                if counted(day):
+                    run = run + 1 if met(day) else 0
+                    best = max(best, run)
+                day += dt.timedelta(days=1)
 
     return done_today, count_today, current, best
 
 
 def _weekly_stats(
-    counts: dict[dt.date, int], today: dt.date, target: int
+    counts: dict[dt.date, int],
+    today: dt.date,
+    target: int,
+    pauses: Sequence[Pause],
+    with_best: bool,
 ) -> tuple[bool, int, int, int]:
     # Sum each week's counts, keyed by the week's Monday. Only days up to
     # `today` count: viewing a past day shows the week as it stood *then*, not
@@ -140,19 +174,47 @@ def _weekly_stats(
     count_today = by_week.get(this_week, 0)
     done_today = count_today >= target
 
-    def met(week: dt.date) -> bool:
-        return by_week.get(week, 0) >= target
+    paused_weeks = _paused_weeks(pauses)
 
     current = 0
-    cursor = this_week if done_today else this_week - dt.timedelta(weeks=1)
-    while met(cursor):
-        current += 1
-        cursor -= dt.timedelta(weeks=1)
+    if by_week:
+        earliest = min(by_week)
+        cursor = this_week if done_today else this_week - dt.timedelta(weeks=1)
+        while cursor >= earliest:
+            if by_week.get(cursor, 0) >= target:
+                current += 1
+            elif cursor not in paused_weeks:
+                break
+            cursor -= dt.timedelta(weeks=1)
 
-    met_weeks = sorted(w for w, total in all_weeks.items() if total >= target)
-    best = _longest_run([_week_no(w) for w in met_weeks], 1)
+    best = 0
+    if with_best:
+        met_weeks = sorted(w for w, total in all_weeks.items() if total >= target)
+        if not paused_weeks:
+            best = _longest_run([_week_no(w) for w in met_weeks], 1)
+        elif met_weeks:
+            run = 0
+            week = met_weeks[0]
+            while week <= met_weeks[-1]:
+                if all_weeks.get(week, 0) >= target:
+                    run += 1
+                elif week not in paused_weeks:
+                    run = 0
+                best = max(best, run)
+                week += dt.timedelta(weeks=1)
 
     return done_today, count_today, current, best
+
+
+def _paused_weeks(pauses: Sequence[Pause]) -> set[dt.date]:
+    """Mondays of every week that has at least one paused day."""
+    weeks: set[dt.date] = set()
+    for start, end in pauses:
+        week = _week_start(start)
+        while week <= end:
+            weeks.add(week)
+            week += dt.timedelta(weeks=1)
+    return weeks
 
 
 def _week_no(monday: dt.date) -> int:

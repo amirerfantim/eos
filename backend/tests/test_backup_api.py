@@ -18,6 +18,7 @@ async def _seed(client, make_habit):
     await client.put(
         f"/habits/{run['id']}/notes/2026-11-05", json={"text": "rest, sore"}
     )
+    await client.post(f"/habits/{run['id']}/pause", json={"until": "2026-12-15"})
     await client.post(f"/habits/{old['id']}/archive")
     return run, gym, old
 
@@ -52,6 +53,10 @@ async def test_round_trip(client, make_habit):
     assert [h["name"] for h in (await client.get("/habits/archived")).json()] == ["Old"]
     run = next(h for h in (await client.get("/habits")).json() if h["name"] == "Run")
     assert run["days"] == [0, 2, 4] and run["unit"] == "km"
+    assert run["paused_today"] and run["paused_until"] == "2026-12-15"
+    assert before["habits"][0]["pauses"] == [
+        {"start": "2026-12-10", "end": "2026-12-15"}
+    ]
 
 
 async def test_import_twice_skips_duplicates(client, make_habit):
@@ -129,3 +134,40 @@ async def test_export_empty(client):
     assert b["habits"] == []
     csv = (await client.get("/backup/export.csv")).text.lstrip("\ufeff").strip()
     assert csv == "habit,date,count,target,period,unit,note,archived"
+
+
+async def test_old_file_without_pauses_still_imports(client):
+    backup = {
+        "format": "eos-backup",
+        "version": 1,
+        "habits": [
+            {
+                "name": "Tea",
+                "icon": "🍵",
+                "color": "#22c55e",
+                "started_on": "2026-12-01",
+            }
+        ],
+    }
+    r = await client.post("/backup/import", json=backup)
+    assert r.status_code == 200 and r.json()["imported"] == 1
+    tea = (await client.get("/habits")).json()[0]
+    assert tea["pauses"] == [] and tea["paused_today"] is False
+
+
+async def test_backwards_pause_is_refused(client):
+    backup = {
+        "format": "eos-backup",
+        "version": 1,
+        "habits": [
+            {
+                "name": "Tea",
+                "icon": "🍵",
+                "color": "#22c55e",
+                "started_on": "2026-12-01",
+                "pauses": [{"start": "2026-12-05", "end": "2026-12-04"}],
+            }
+        ],
+    }
+    assert (await client.post("/backup/import", json=backup)).status_code == 422
+    assert (await client.get("/habits")).json() == []

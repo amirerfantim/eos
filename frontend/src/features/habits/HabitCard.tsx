@@ -11,10 +11,10 @@
 // native, no-JS-in-the-way scrolling.
 
 import { Reorder, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion'
-import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
+import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, PauseCircle, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { Habit } from '../../api/types'
-import { dateOnly } from '../../lib/date'
+import { dateOnly, parseISO } from '../../lib/date'
 import { reorderItem } from '../../lib/motion'
 import { HabitCheck } from './HabitCheck'
 import { LiquidProgress } from './LiquidProgress'
@@ -77,6 +77,8 @@ export function HabitCard({
   const locked = Boolean(habit.archived_at)
   // An unscheduled weekday: doesn't count toward the day; can still be logged.
   const restDay = !habit.scheduled_today && !notStarted && !locked
+  // Inside a pause (holiday, sick week): like a rest day, it doesn't count.
+  const paused = habit.paused_today && !notStarted && !locked
 
   // Running count during an interaction (a tap, or a long-press auto-repeat).
   // Re-synced to the live value at the start of each gesture; ticks advance it
@@ -349,7 +351,7 @@ export function HabitCard({
           // from the dedicated grip handle, never from the card body.
           touchAction: 'pan-y',
         }}
-        animate={{ opacity: notStarted ? 0.62 : restDay ? 0.72 : 1 }}
+        animate={{ opacity: notStarted ? 0.62 : restDay || paused ? 0.72 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
         // A tap anywhere on the card is a touch/mouse shortcut. It is not a
@@ -447,6 +449,17 @@ export function HabitCard({
               <>
                 <Archive size={13} />
                 <span className="truncate">archived</span>
+              </>
+            ) : paused ? (
+              <>
+                <PauseCircle size={13} />
+                {/* the icon says "paused" — keeps "until Dec 20" whole on a phone */}
+                <span className="truncate">
+                  <span className="sr-only">paused, </span>
+                  {habit.paused_until
+                    ? `until ${parseISO(habit.paused_until).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                    : 'paused'}
+                </span>
               </>
             ) : restDay ? (
               <>

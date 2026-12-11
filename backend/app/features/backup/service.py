@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.backup.schemas import Backup, HabitBackup, ImportResult
 from app.features.habits import stats
-from app.models import Completion, DayNote, Habit, Settings
+from app.models import Completion, DayNote, Habit, HabitPause, Settings
 
 
 def _midnight(day: dt.date) -> dt.datetime:
@@ -35,6 +35,11 @@ async def export_backup(session: AsyncSession) -> Backup:
     notes: dict[str, list] = defaultdict(list)
     for n in (await session.execute(select(DayNote).order_by(DayNote.date))).scalars():
         notes[n.habit_id].append({"date": n.date, "text": n.text})
+    pauses: dict[str, list] = defaultdict(list)
+    for p in (
+        await session.execute(select(HabitPause).order_by(HabitPause.start))
+    ).scalars():
+        pauses[p.habit_id].append({"start": p.start, "end": p.end})
     settings = await session.get(Settings, "default")
     return Backup(
         exported_at=dt.datetime.now(dt.UTC),
@@ -53,6 +58,7 @@ async def export_backup(session: AsyncSession) -> Backup:
                 archived_on=h.archived_at.date() if h.archived_at else None,
                 completions=counts[h.id],
                 notes=notes[h.id],
+                pauses=pauses[h.id],
             )
             for h in habits
         ],
@@ -130,6 +136,8 @@ async def import_backup(session: AsyncSession, backup: Backup) -> ImportResult:
                 session.add(
                     DayNote(habit_id=habit.id, date=n.date, text=n.text.strip())
                 )
+            for p in hb.pauses:
+                session.add(HabitPause(habit_id=habit.id, start=p.start, end=p.end))
             imported += 1
             n_counts += len(hb.completions)
             n_notes += len(hb.notes)
