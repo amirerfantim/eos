@@ -138,6 +138,22 @@ export function TodayView() {
   orderRef.current = orderIds
   const commitOrder = () => reorder.mutate(orderRef.current)
 
+  // Keyboard reorder (↑ / ↓ on a card's grip): move one place, save, and
+  // announce the new position for screen readers.
+  const [announce, setAnnounce] = useState('')
+  const moveHabit = (id: string, dir: -1 | 1) => {
+    const ids = orderRef.current
+    const from = ids.indexOf(id)
+    const to = from + dir
+    if (from < 0 || to < 0 || to >= ids.length) return
+    const next = [...ids]
+    next.splice(to, 0, next.splice(from, 1)[0])
+    setOrderIds(next)
+    reorder.mutate(next)
+    const name = habits?.find((h) => h.id === id)?.name ?? 'Habit'
+    setAnnounce(`Moved ${name} to position ${to + 1} of ${next.length}`)
+  }
+
   // `habit` is the value from the interaction's start, so count_today is the
   // pre-interaction count; `count` is where it settled.
   const handleCommit = (habit: Habit, count: number) => {
@@ -236,7 +252,8 @@ export function TodayView() {
         {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} archived={archived.length} />}
         {total > 0 && (
           <Reorder.Group
-            as="div"
+            as="ul"
+            aria-label="Habits"
             axis="y"
             values={orderIds}
             onReorder={setOrderIds}
@@ -259,6 +276,7 @@ export function TodayView() {
                   onRestore={(h) => restoreHabit.mutate(h.id)}
                   onOpenDetail={setDetail}
                   onReorderCommit={commitOrder}
+                  onMove={moveHabit}
                 />
               ))}
             </AnimatePresence>
@@ -352,6 +370,11 @@ export function TodayView() {
         }}
         onRestore={(h) => restoreHabit.mutate(h.id)}
       />
+
+      {/* screen-reader announcements (keyboard reorder) */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </div>
 
       <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
       <BackupView open={backupOpen} onClose={() => setBackupOpen(false)} />

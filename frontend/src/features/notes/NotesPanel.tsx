@@ -67,10 +67,10 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => open(todayISO())}
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-            style={{ color, background: `color-mix(in srgb, ${color} 14%, var(--surface))` }}
+            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-ink"
+            style={{ background: `color-mix(in srgb, ${color} 18%, var(--surface))` }}
           >
-            <Plus size={13} /> Add note
+            <Plus size={13} style={{ color }} /> Add note
           </motion.button>
         )}
       </div>
@@ -177,7 +177,6 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
                   type="button"
                   disabled={readOnly}
                   onClick={() => open(n.date)}
-                  aria-label={`Note for ${fmt(n.date)}: ${n.text}${readOnly ? '' : '. Tap to edit'}`}
                   className="w-full rounded-2xl border px-3.5 py-2.5 text-left transition-colors enabled:hover:bg-line/30"
                   style={{ background: 'var(--surface-2)', borderColor: editing?.date === n.date ? color : 'var(--line)' }}
                 >

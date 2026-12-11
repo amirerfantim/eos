@@ -36,6 +36,8 @@ interface Props {
   onOpenDetail: (habit: Habit) => void
   /** Persist the current order once a drag settles. */
   onReorderCommit: () => void
+  /** keyboard reorder from the grip handle: -1 = up, +1 = down */
+  onMove?: (habitId: string, dir: -1 | 1) => void
 }
 
 // How long to hold before a card lifts for dragging, and how far a finger may
@@ -60,6 +62,7 @@ export function HabitCard({
   onRestore,
   onOpenDetail,
   onReorderCommit,
+  onMove,
 }: Props) {
   // Counted goals (target > 1) show a liquid fill + stepper; target = 1 keeps
   // the classic binary check that toggles done/undone.
@@ -246,6 +249,7 @@ export function HabitCard({
   return (
     <Reorder.Item
       value={habit.id}
+      data-habit={habit.name}
       dragListener={false}
       dragControls={controls}
       variants={reorderItem}
@@ -348,16 +352,10 @@ export function HabitCard({
         animate={{ opacity: notStarted ? 0.62 : restDay ? 0.72 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
+        // A tap anywhere on the card is a touch/mouse shortcut. It is not a
+        // button itself (that would nest the real buttons inside it): keyboard
+        // and screen-reader users use the check / stepper buttons.
         onClick={handleSurfaceClick}
-        role="button"
-        aria-pressed={habit.done_today}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            bump()
-          }
-        }}
       >
         {/* liquid fill — rises bottom→top toward the goal (counted habits only).
             Mounted even at 0 so the first add pours in from empty (and the last
@@ -389,6 +387,14 @@ export function HabitCard({
             (see the top-of-file comment for why it's not the whole card) */}
         <button
           aria-label={`Reorder ${habit.name}`}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          title="Drag, or use ↑ / ↓, to reorder"
+          onKeyDown={(e) => {
+            // Keyboard reorder: ↑ / ↓ move the habit one place.
+            if (!onMove || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+            e.preventDefault()
+            onMove(habit.id, e.key === 'ArrowUp' ? -1 : 1)
+          }}
           onPointerDown={onHandlePointerDown}
           onPointerMove={onHandlePointerMove}
           onPointerUp={endHandlePress}
@@ -517,6 +523,7 @@ export function HabitCard({
           <div onClick={(e) => e.stopPropagation()} className="relative z-10 flex-none">
             <button
               aria-label={habit.done_today ? 'Mark not done' : 'Mark done'}
+              aria-pressed={habit.done_today}
               onClick={bump}
               disabled={locked}
               className={locked ? 'cursor-default' : undefined}

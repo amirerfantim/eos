@@ -2,7 +2,7 @@
 // is the selected value; a soft mask fades the edges and a highlight band marks
 // the selection. Scroll is contained so it never drags the parent sheet.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 const ITEM_H = 40 // px per row
 const PAD = ITEM_H * 2 // top/bottom padding so ends can center (5 rows visible)
@@ -28,6 +28,7 @@ export function WheelPicker<T extends string | number>({
   const ref = useRef<HTMLDivElement>(null)
   const settleTimer = useRef<number | null>(null)
   const index = Math.max(0, values.indexOf(value))
+  const idBase = useId()
 
   // Snap to the selected row when the value changes from outside (not mid-scroll).
   useEffect(() => {
@@ -67,8 +68,22 @@ export function WheelPicker<T extends string | number>({
         ref={ref}
         role="listbox"
         aria-label={ariaLabel}
+        // A real listbox: one tab stop, ↑/↓ (and Home/End) change the value.
+        tabIndex={0}
+        aria-activedescendant={`${idBase}-${index}`}
+        onKeyDown={(e) => {
+          const step = { ArrowUp: -1, ArrowDown: 1 }[e.key as 'ArrowUp' | 'ArrowDown']
+          let next = index
+          if (step) next = index + step
+          else if (e.key === 'Home') next = 0
+          else if (e.key === 'End') next = values.length - 1
+          else return
+          e.preventDefault()
+          const v = values[Math.min(values.length - 1, Math.max(0, next))]
+          if (v !== value) onChange(v)
+        }}
         onScroll={onScroll}
-        className="no-scrollbar relative h-full overflow-y-scroll"
+        className="no-scrollbar relative h-full overflow-y-scroll rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent"
         style={{
           scrollSnapType: 'y mandatory',
           overscrollBehavior: 'contain',
@@ -82,9 +97,11 @@ export function WheelPicker<T extends string | number>({
         {values.map((v, i) => {
           const selected = i === index
           return (
-            <button
+            <div
               key={String(v)}
-              type="button"
+              id={`${idBase}-${i}`}
+              role="option"
+              aria-selected={selected}
               onClick={() => onChange(v)}
               className="flex w-full items-center justify-center transition-all"
               style={{
@@ -98,7 +115,7 @@ export function WheelPicker<T extends string | number>({
               }}
             >
               {render ? render(v, selected) : v}
-            </button>
+            </div>
           )
         })}
         <div style={{ height: PAD }} />

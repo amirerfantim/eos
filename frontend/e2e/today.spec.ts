@@ -47,7 +47,7 @@ test('travel to a past day and backfill it', async ({ page, ctx }) => {
   await page.goto('/')
   const yesterday = new Date(`${day(-1)}T12:00:00`)
   const label = yesterday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-  await page.getByRole('tab', { name: new RegExp(`^${label},`) }).click()
+  await page.getByRole('tab', { name: new RegExp(label) }).click()
   await expect(page.getByRole('button', { name: /Today/ })).toBeVisible()
   await card(page, 'Journal').getByRole('button', { name: 'Mark done' }).click()
   await expect.poll(async () => (await listHabits(ctx, day(-1))).find((h) => h.id === id)?.done_today).toBe(true)

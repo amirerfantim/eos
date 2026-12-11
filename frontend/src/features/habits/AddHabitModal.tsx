@@ -4,12 +4,13 @@ import emojiData from '@emoji-mart/data'
 import EmojiPicker from '@emoji-mart/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Smile, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { GoalPeriod, Habit, HabitCreate } from '../../api/types'
 import { WheelPicker } from '../../components/WheelPicker'
 import { overlay, sheet } from '../../lib/motion'
 import { useScrollLock } from '../../lib/scrollLock'
+import { useDialogFocus } from '../../lib/a11y'
 import { ALL_DAYS, PRESET_COLORS, PRESET_ICONS, WEEKDAY_LONG, WEEKDAY_SHORT, formatGoal } from './constants'
 
 // Goal amounts offered on the wheel.
@@ -34,6 +35,8 @@ interface Props {
 
 export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
   useScrollLock(open)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, open)
   const [name, setName] = useState('')
   const [icon, setIcon] = useState(PRESET_ICONS[0])
   const [color, setColor] = useState(PRESET_COLORS[0])
@@ -102,8 +105,12 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
             onClick={onClose}
           />
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing ? 'Edit habit' : 'New habit'}
             variants={sheet}
-            className="relative max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border p-6 sm:rounded-[28px]"
+            className="relative max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border p-6 outline-none sm:rounded-[28px]"
             style={{ background: 'var(--surface)', borderColor: 'var(--line)', boxShadow: 'var(--shadow)' }}
           >
             <div className="mb-5 flex items-center justify-between">
@@ -334,7 +341,6 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
                             whileTap={{ scale: 0.9 }}
                             onClick={() => toggleDay(d)}
                             aria-pressed={on}
-                            aria-label={WEEKDAY_LONG[d]}
                             className="nums h-9 rounded-xl border text-[0.72rem] font-semibold transition-colors"
                             style={{
                               borderColor: on ? color : 'var(--line)',
@@ -342,7 +348,9 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
                               color: on ? 'var(--ink)' : 'var(--ink-muted)',
                             }}
                           >
-                            {label.slice(0, 2)}
+                            {/* "Mo" to the eye, "Monday" to screen readers */}
+                            <span aria-hidden>{label.slice(0, 2)}</span>
+                            <span className="sr-only">{WEEKDAY_LONG[d]}</span>
                           </motion.button>
                         )
                       })}

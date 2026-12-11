@@ -148,19 +148,22 @@ function DayCell({ iso, frac, complete, isToday, selected, reduce, onSelect }: C
       role="tab"
       aria-selected={selected}
       aria-current={isToday ? 'date' : undefined}
-      // Screen readers otherwise hear "TUE 9"; give the full date + progress.
-      aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${
-        isToday ? ', today' : ''
-      }, ${Math.round(frac * 100)}% done`}
       onClick={() => onSelect(iso)}
       className="flex flex-none flex-col items-center gap-1.5 rounded-2xl px-1.5 py-1 outline-none"
       style={{ width: 46, scrollSnapAlign: 'center' }}
     >
       <span
         className="nums text-[10px] uppercase tracking-wide transition-colors"
-        style={{ color: selected ? 'var(--accent-2)' : 'var(--ink-muted)' }}
+        style={{ color: selected ? 'var(--accent-ink)' : 'var(--ink-muted)' }}
       >
         {dow}
+      </span>
+      {/* the full date + progress, for screen readers (the visible "SUN 6"
+          stays part of the name, so voice control can say what it sees) */}
+      <span className="sr-only">
+        {`, ${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${
+          isToday ? ', today' : ''
+        }, ${Math.round(frac * 100)}% done`}
       </span>
 
       <motion.span

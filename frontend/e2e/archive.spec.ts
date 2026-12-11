@@ -9,13 +9,13 @@ test('archive from the drawer, then Undo puts it back in its old place', async (
   await openDrawer(page, 'B')
   await drawer(page, 'B').getByRole('button', { name: 'Archive' }).click()
   await expect(card(page, 'B')).toHaveCount(0)
-  await expect(page.getByRole('status')).toContainText('Archived B')
+  await expect(page.getByRole('status').filter({ hasText: 'Archived' })).toContainText('Archived B')
   await expect.poll(() => names(ctx)).toEqual(['A', 'C'])
 
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('status').filter({ hasText: 'Archived' }).getByRole('button', { name: 'Undo' }).click()
   await expect(card(page, 'B')).toBeVisible()
   await expect.poll(() => names(ctx)).toEqual(['A', 'B', 'C'])
-  await expect(page.locator('main [aria-pressed]')).toHaveText([/A/, /B/, /C/])
+  await expect(page.locator('main li[data-habit]')).toHaveText([/A/, /B/, /C/])
 })
 
 test('archived habit keeps its history, is read-only, and can be restored or deleted', async ({ page, ctx }) => {
@@ -29,7 +29,7 @@ test('archived habit keeps its history, is read-only, and can be restored or del
 
   // Yesterday still shows it, done, and locked.
   const yest = new Date(`${day(-1)}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-  await page.getByRole('tab', { name: new RegExp(`^${yest},`) }).click()
+  await page.getByRole('tab', { name: new RegExp(yest) }).click()
   const past = card(page, 'Gone')
   await expect(past).toContainText('archived')
   await expect(past.getByRole('button', { name: 'Mark not done' })).toBeDisabled()
@@ -38,7 +38,7 @@ test('archived habit keeps its history, is read-only, and can be restored or del
   await page.getByRole('tab', { name: /today/ }).click()
   await page.getByRole('button', { name: /^Archived/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Archived habits' })
-  await sheet.getByRole('button', { name: 'Gone history' }).click()
+  await sheet.getByRole('button', { name: /^\S*\s*Gone.*open history$/ }).click()
   const detail = page.locator('.max-w-md').filter({ hasText: 'Activity' })
   await expect(detail.getByText(/history kept, read-only/)).toBeVisible()
   await expect(detail.locator('button[aria-pressed][aria-label*="—"]').first()).toBeDisabled()

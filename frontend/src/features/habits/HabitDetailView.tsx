@@ -14,13 +14,14 @@ import {
   Trophy,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client'
 import type { Habit } from '../../api/types'
 import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { useDialogFocus } from '../../lib/a11y'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
 import { NotesPanel } from '../notes/NotesPanel'
@@ -56,6 +57,8 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
   // Archived habits are a read-only record: view the history, restore to edit.
   const archived = Boolean(habit.archived_at)
   const exiting = useExitingPointerStyle()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   const today = new Date()
   // A year of history, starting on a Monday so whole ISO weeks are loaded
   // (weekly goals sum Mon–Sun).
@@ -80,7 +83,11 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
 
   return (
     <motion.div
-      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain"
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={habit.name}
+      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain outline-none"
       style={exiting}
       variants={overlay}
       initial="hidden"
@@ -248,10 +255,10 @@ function StartDateField({ habit, readOnly = false }: { habit: Habit; readOnly?: 
         </span>
         {!readOnly && (
           <span
-            className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
-            style={{ color: habit.color }}
+            className="flex flex-none items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-ink"
+            style={{ background: `color-mix(in srgb, ${habit.color} 16%, var(--surface))` }}
           >
-            <Pencil size={13} />
+            <Pencil size={13} style={{ color: habit.color }} />
             Change
           </span>
         )}

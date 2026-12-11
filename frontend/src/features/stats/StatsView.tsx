@@ -7,12 +7,13 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import { Archive, CalendarRange, ChevronLeft, Flame, Hash, Target, Trophy } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { HabitStats, PeriodRate, RateSeries, StatsOverview } from '../../api/types'
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { useDialogFocus } from '../../lib/a11y'
 import { RateBars, YearMonths, type BarDatum } from './charts'
 import { pct } from './format'
 import { useStats } from './queries'
@@ -47,10 +48,14 @@ function Sheet({ onClose }: { onClose: () => void }) {
   // Content is frozen while closing (see lib/presence).
   const { data, isLoading, isError } = useFrozenWhileExiting(query)
   const exiting = useExitingPointerStyle()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
 
   return (
     <motion.div
-      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain"
+      ref={dialogRef}
+      aria-modal="true"
+      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain outline-none"
       variants={overlay}
       initial="hidden"
       animate="show"
