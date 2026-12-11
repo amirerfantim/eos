@@ -13,6 +13,7 @@ import type { ImportResult } from '../../api/types'
 import { overlay } from '../../lib/motion'
 import { useExitingPointerStyle } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { useDialogFocus } from '../../lib/a11y'
 
 interface Props {
   open: boolean
@@ -53,6 +54,8 @@ function save(blob: Blob, name: string) {
 function Sheet({ onClose }: { onClose: () => void }) {
   const exiting = useExitingPointerStyle()
   const qc = useQueryClient()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<'json' | 'csv' | 'import' | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -114,7 +117,9 @@ function Sheet({ onClose }: { onClose: () => void }) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain"
+      ref={dialogRef}
+      aria-modal="true"
+      className="fixed inset-0 z-[80] flex justify-center overflow-y-auto overscroll-contain outline-none"
       variants={overlay}
       initial="hidden"
       animate="show"

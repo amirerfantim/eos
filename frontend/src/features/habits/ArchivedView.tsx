@@ -11,6 +11,7 @@ import { dateOnly, parseISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { useDialogFocus } from '../../lib/a11y'
 import { useDeleteHabit } from './queries'
 
 interface Props {
@@ -42,9 +43,13 @@ function ArchiveSheet({ habits: live, onClose, onRestore, onOpen }: Omit<Props, 
   // Frozen while closing, and click-through (see lib/presence).
   const habits = useFrozenWhileExiting(live)
   const exiting = useExitingPointerStyle()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   return (
     <motion.div
-      className="fixed inset-0 z-[70] flex justify-center overflow-y-auto overscroll-contain"
+      ref={dialogRef}
+      aria-modal="true"
+      className="fixed inset-0 z-[70] flex justify-center overflow-y-auto overscroll-contain outline-none"
       variants={overlay}
       initial="hidden"
       animate="show"
@@ -128,7 +133,6 @@ function Row({ habit, onRestore, onOpen }: { habit: Habit; onRestore: (h: Habit)
     >
       <button
         onClick={() => onOpen(habit)}
-        aria-label={`${habit.name} history`}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
         <span
@@ -151,6 +155,8 @@ function Row({ habit, onRestore, onOpen }: { habit: Habit; onRestore: (h: Habit)
             </span>
           </span>
         </span>
+        {/* the visible text is the name; this says what the button does */}
+        <span className="sr-only">, open history</span>
       </button>
 
       <AnimatePresence mode="popLayout" initial={false}>

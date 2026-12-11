@@ -29,6 +29,7 @@
   --line: rgba(255, 255, 255, 0.09);
   --accent: #8b5cf6;
   --accent-2: #c4b5fd;
+  --accent-ink: #c4b5fd; /* accent for small text (AA on the dark ground) */
   --btn-ink: #0b0b0d;
   --shadow: 0 26px 60px -22px rgba(0, 0, 0, 0.75);
   --halo: rgba(139, 92, 246, 0.28);
@@ -47,6 +48,7 @@
   --line: rgba(20, 20, 30, 0.1);
   --accent: #7c3aed;
   --accent-2: #a78bfa;
+  --accent-ink: #6d28d9; /* accent for small text (AA on the light ground) */
   --btn-ink: #ffffff;
   --shadow: 0 20px 46px -20px rgba(40, 40, 60, 0.28);
   --halo: rgba(124, 58, 237, 0.18);
