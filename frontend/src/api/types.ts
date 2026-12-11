@@ -7,6 +7,12 @@ export interface Account {
   email: string
 }
 
+/** Days a habit is paused (holiday, sick week), inclusive. */
+export interface Pause {
+  start: string
+  end: string
+}
+
 export type GoalPeriod = 'day' | 'week'
 
 export interface Habit {
@@ -26,6 +32,12 @@ export interface Habit {
   days: number[]
   /** false on a daily goal's rest day (for the day the list was fetched for) */
   scheduled_today: boolean
+  /** the day is inside a pause (like a rest day: doesn't count) */
+  paused_today: boolean
+  /** last day of that pause */
+  paused_until: string | null
+  /** every pause, oldest first (inclusive days) */
+  pauses: Pause[]
   done_today: boolean // current period's target met
   count_today: number // progress within the current period
   current_streak: number

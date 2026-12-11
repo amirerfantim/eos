@@ -14,9 +14,9 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Check, ChevronLeft, ChevronRight, Minus, NotebookPen, Plus, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { DayCount } from '../../api/types'
+import type { DayCount, Pause } from '../../api/types'
 import { addDays, isoDate, parseISO, prettyDate, startOfISOWeek } from '../../lib/date'
-import { countMap, fraction, type Period, weekTotals } from './progress'
+import { countMap, fraction, isPaused, type Period, weekTotals } from './progress'
 
 interface Props {
   days: DayCount[]
@@ -27,6 +27,8 @@ interface Props {
   unit?: string | null
   /** scheduled weekdays (0 = Mon) of a daily goal; other days are rest days */
   schedule?: number[]
+  /** paused stretches — drawn hatched in the habit's colour (they don't count) */
+  pauses?: Pause[]
   /** habit accent */
   color: string
   /** earliest day with loaded data — paging stops here */
@@ -57,7 +59,7 @@ function fit(width: number) {
   return { weeks, cell }
 }
 
-export function Heatmap({ days, today, target, period, unit, schedule, color, earliest, readOnly = false, noted, onNote, onSet }: Props) {
+export function Heatmap({ days, today, target, period, unit, schedule, pauses, color, earliest, readOnly = false, noted, onNote, onSet }: Props) {
   const reduce = useReducedMotion()
   const binary = target === 1
   const weekly = period === 'week'
@@ -136,6 +138,11 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
     background:
       'repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--line) 90%, transparent) 3px 4px)',
     boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent)',
+  }
+  // Paused day with nothing logged: the same hatch, tinted with the habit colour.
+  const pausedStyle: React.CSSProperties = {
+    background: `repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, ${color} 45%, transparent) 3px 4px)`,
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 35%, transparent)`,
   }
   const cellStyle = (count: number): React.CSSProperties => {
     const f = fraction(count, target)
@@ -245,9 +252,10 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
                       const count = counts.get(iso) ?? 0
                       const isSel = iso === sel
                       const rest = isRest(date)
+                      const paused = isPaused(pauses, iso)
                       const label = `${prettyDate(date)} — ${
                         binary ? (count > 0 ? 'done' : 'not done') : weekly ? `${count} ${unitLabel} (goal ${target} a week)` : `${count} of ${target}`
-                      }${rest ? ', rest day' : ''}${noted?.has(iso) ? ', has a note' : ''}`
+                      }${paused ? ', paused' : rest ? ', rest day' : ''}${noted?.has(iso) ? ', has a note' : ''}`
                       return (
                         <motion.button
                           key={iso}
@@ -265,7 +273,7 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
                             height: cell,
                             cursor: future || readOnly ? 'default' : 'pointer',
                             opacity: future ? 0.22 : 1,
-                            ...(rest && count <= 0 ? restStyle : cellStyle(count)),
+                            ...(count > 0 ? cellStyle(count) : paused ? pausedStyle : rest ? restStyle : cellStyle(count)),
                             outline: isSel ? `2px solid ${color}` : iso === todayStr ? '1.5px solid var(--ink-muted)' : 'none',
                             outlineOffset: isSel ? 1.5 : 1,
                           }}
@@ -380,6 +388,12 @@ export function Heatmap({ days, today, target, period, unit, schedule, color, ea
           <>
             <span className="ml-1 rounded-[3px]" style={{ width: 11, height: 11, ...restStyle }} />
             <span>Rest</span>
+          </>
+        )}
+        {pauses?.some((p) => p.start <= todayStr && p.end >= isoDate(columns[0][0])) && (
+          <>
+            <span className="ml-1 rounded-[3px]" style={{ width: 11, height: 11, ...pausedStyle }} />
+            <span>Paused</span>
           </>
         )}
         <span className="ml-auto">{readOnly ? 'Read-only' : binary ? 'Tap a day to toggle' : 'Tap a day to edit'}</span>
