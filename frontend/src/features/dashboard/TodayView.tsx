@@ -12,6 +12,7 @@ import { ProgressRing } from '../completions/ProgressRing'
 import { AddHabitModal } from '../habits/AddHabitModal'
 import { DateStrip } from './DateStrip'
 import { dayProgress } from './dayProgress'
+import { requireOnline } from '../../lib/offline'
 import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
@@ -61,6 +62,7 @@ export function TodayView() {
 
   const requestArchive = useCallback(
     (habit: Habit) => {
+      if (!requireOnline()) return
       orderBeforeArchive.current = orderRef.current
       archive.mutate(habit.id)
       if (toastTimer.current !== null) clearTimeout(toastTimer.current)
@@ -136,12 +138,20 @@ export function TodayView() {
   // Persist on drop; a ref keeps the callback reading the latest order.
   const orderRef = useRef<string[]>([])
   orderRef.current = orderIds
-  const commitOrder = () => reorder.mutate(orderRef.current)
+  const commitOrder = () => {
+    if (!requireOnline()) {
+      // Can't save the new order offline — put the list back as saved.
+      setOrderIds([...(habits ?? [])].sort((a, b) => a.order - b.order).map((h) => h.id))
+      return
+    }
+    reorder.mutate(orderRef.current)
+  }
 
   // Keyboard reorder (↑ / ↓ on a card's grip): move one place, save, and
   // announce the new position for screen readers.
   const [announce, setAnnounce] = useState('')
   const moveHabit = (id: string, dir: -1 | 1) => {
+    if (!requireOnline()) return
     const ids = orderRef.current
     const from = ids.indexOf(id)
     const to = from + dir
@@ -161,7 +171,7 @@ export function TodayView() {
     if (habit.count_today < habit.target && count >= habit.target) {
       setBursts((b) => ({ ...b, [habit.id]: (b[habit.id] ?? 0) + 1 }))
     }
-    commit.mutate({ habit, count })
+    commit.mutate({ habitId: habit.id, date: selectedDate, count: Math.min(habit.target, Math.max(0, count)) })
   }
 
   const openCreate = () => {
@@ -174,6 +184,7 @@ export function TodayView() {
   }
 
   const handleSubmit = (data: HabitCreate) => {
+    if (!requireOnline()) return
     if (editing) update.mutate({ id: editing.id, data })
     else create.mutate(data)
     setModalOpen(false)
@@ -273,7 +284,7 @@ export function TodayView() {
                   onCommit={handleCommit}
                   onEdit={openEdit}
                   onArchive={requestArchive}
-                  onRestore={(h) => restoreHabit.mutate(h.id)}
+                  onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
                   onOpenDetail={setDetail}
                   onReorderCommit={commitOrder}
                   onMove={moveHabit}
@@ -368,7 +379,7 @@ export function TodayView() {
           setDetail(null)
           requestArchive(h)
         }}
-        onRestore={(h) => restoreHabit.mutate(h.id)}
+        onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
       />
 
       {/* screen-reader announcements (keyboard reorder) */}
@@ -383,7 +394,7 @@ export function TodayView() {
         open={archiveOpen}
         habits={archived}
         onClose={() => setArchiveOpen(false)}
-        onRestore={(h) => restoreHabit.mutate(h.id)}
+        onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
         onOpen={setDetail}
       />
 

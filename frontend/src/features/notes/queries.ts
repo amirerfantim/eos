@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
+import { offlineKeys, offlineRetry, sendNote, type NoteVars } from '../../lib/offline'
 import type { DayNote } from '../../api/types'
 
 export const noteKeys = {
@@ -18,10 +19,13 @@ export function useSetNote(habitId: string) {
   const qc = useQueryClient()
   const key = noteKeys.habit(habitId)
   return useMutation({
-    mutationKey: ['set-note', habitId],
+    mutationKey: [...offlineKeys.note, habitId],
+    networkMode: 'online', // works offline (lib/offline)
     scope: { id: `set-note-${habitId}` },
-    mutationFn: ({ date, text }: DayNote) => api.setNote(habitId, date, text),
-    onMutate: async ({ date, text }) => {
+    ...offlineRetry,
+    // Variables carry the habit too (self-contained after a reload).
+    mutationFn: (vars: NoteVars) => sendNote(vars),
+    onMutate: async ({ date, text }: NoteVars) => {
       await qc.cancelQueries({ queryKey: key })
       const prev = qc.getQueryData<DayNote[]>(key)
       qc.setQueryData<DayNote[]>(key, (old = []) => {

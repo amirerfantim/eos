@@ -21,6 +21,7 @@ import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { requireOnline } from '../../lib/offline'
 import { useDialogFocus } from '../../lib/a11y'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
@@ -201,7 +202,7 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
             readOnly={archived}
             noted={noted}
             onNote={archived ? undefined : (date) => setNoteDay({ date, nonce: Date.now() })}
-            onSet={(date, count) => setDayCount.mutate({ date, count: Math.max(0, count) })}
+            onSet={(date, count) => setDayCount.mutate({ habitId: habit.id, date, count: Math.max(0, count) })}
           />
         </div>
 
@@ -227,6 +228,7 @@ function StartDateField({ habit, readOnly = false }: { habit: Habit; readOnly?: 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const next = e.target.value
     if (!next || next === value) return
+    if (!requireOnline()) return
     update.mutate({ id: habit.id, data: { started_on: next } })
   }
 

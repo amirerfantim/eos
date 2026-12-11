@@ -1,0 +1,109 @@
+// Offline support.
+//
+// - The query cache is saved to localStorage, so the app opens with your last
+//   data even with no connection (the service worker already caches the app).
+// - Three writes work offline: a day's count (Today card / heatmap) and a
+//   day's note. They pause while offline, are saved with the cache, survive a
+//   reload, and are sent in order when back online. They carry everything
+//   they need in their variables, and their "how to send" lives here (not in
+//   a component), so a resumed write needs no screen to be open.
+// - Everything else needs a connection: `requireOnline()` refuses it up front
+//   with a clear message instead of failing later.
+
+import { onlineManager, type QueryClient } from '@tanstack/react-query'
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
+import { ApiError, api } from '../api/client'
+
+export const offlineKeys = {
+  count: ['set-count'] as const,
+  dayCount: ['set-day-count'] as const,
+  note: ['set-note'] as const,
+}
+
+export interface CountVars {
+  habitId: string
+  date: string
+  count: number
+}
+export interface NoteVars {
+  habitId: string
+  date: string
+  text: string
+}
+
+export const sendCount = ({ habitId, date, count }: CountVars) => api.setCompletion(habitId, date, count)
+export const sendNote = ({ habitId, date, text }: NoteVars) => api.setNote(habitId, date, text)
+
+/** Keep retrying a queued write on *network* failures (flaky signal while the
+ *  device still claims to be online) instead of dropping it; a real answer
+ *  from the server (ApiError, e.g. 422) is final. */
+export const offlineRetry = {
+  retry: (failures: number, error: unknown) => !(error instanceof ApiError) && failures < 30,
+  retryDelay: (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt),
+}
+
+/** So paused writes restored from storage know how to send themselves. */
+export function registerOfflineMutations(qc: QueryClient) {
+  const refresh = () => qc.invalidateQueries()
+  const base = { networkMode: 'online' as const, onSettled: refresh, ...offlineRetry }
+  qc.setMutationDefaults(offlineKeys.count, { mutationFn: sendCount, ...base })
+  qc.setMutationDefaults(offlineKeys.dayCount, { mutationFn: sendCount, ...base })
+  qc.setMutationDefaults(offlineKeys.note, { mutationFn: sendNote, ...base })
+}
+
+/** TanStack assumes "online" until it sees an `offline` event — so after a
+ *  reload with no connection it would fire queued writes into the void. Start
+ *  from the browser's real state. */
+export function syncOnlineState() {
+  if (typeof navigator !== 'undefined' && 'onLine' in navigator) {
+    onlineManager.setOnline(navigator.onLine)
+  }
+}
+
+// localStorage can throw (private mode, blocked site data, quota) — then we
+// simply don't persist.
+const safeStorage: Storage | undefined = (() => {
+  try {
+    const k = '__eos_probe__'
+    window.localStorage.setItem(k, '1')
+    window.localStorage.removeItem(k)
+    return {
+      ...window.localStorage,
+      getItem: (key: string) => {
+        try {
+          return window.localStorage.getItem(key)
+        } catch {
+          return null
+        }
+      },
+      setItem: (key: string, value: string) => {
+        try {
+          window.localStorage.setItem(key, value)
+        } catch {
+          /* quota/blocked — skip */
+        }
+      },
+      removeItem: (key: string) => {
+        try {
+          window.localStorage.removeItem(key)
+        } catch {
+          /* ignore */
+        }
+      },
+    } as Storage
+  } catch {
+    return undefined
+  }
+})()
+
+export const persister = createSyncStoragePersister({ storage: safeStorage, key: 'eos-cache' })
+
+/** Bump when cached data shapes change, so old caches are dropped. */
+export const CACHE_BUSTER = 'v1'
+
+/** Refuse an online-only action while offline; tells the banner to explain. */
+export function requireOnline(): boolean {
+  if (onlineManager.isOnline()) return true
+  window.dispatchEvent(new CustomEvent('eos:needs-online'))
+  return false
+}

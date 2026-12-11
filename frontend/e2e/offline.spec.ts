@@ -1,0 +1,97 @@
+// Offline: the app opens from cache, check-ins and notes made offline wait in
+// a saved queue (even across a reload) and sync when back online; online-only
+// actions are refused with a clear message.
+import { createHabit, day, getNotes, listHabits } from './api'
+import { card, expect, test } from './fixtures'
+import type { Page } from '@playwright/test'
+
+const banner = (page: Page) => page.getByRole('status').filter({ hasText: /Offline|Syncing|needs a connection/ })
+
+async function loadAndCache(page: Page) {
+  await page.goto('/')
+  // The service worker has to be ready before going offline, or a reload
+  // can't load the app shell.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.reload() // now controlled by the SW
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+}
+
+test('a check-in made offline survives a reload and syncs when back online', async ({ page, ctx, context }) => {
+  const id = await createHabit(ctx, { name: 'Walk' })
+  await loadAndCache(page)
+  await expect(card(page, 'Walk')).toBeVisible()
+
+  await context.setOffline(true)
+  await expect(banner(page)).toContainText('Offline')
+  await card(page, 'Walk').getByRole('button', { name: 'Mark done' }).click()
+  await expect(card(page, 'Walk').getByRole('button', { name: 'Mark not done' })).toBeVisible()
+  await expect(banner(page)).toContainText('1 waiting')
+  expect((await listHabits(ctx)).find((h) => h.id === id)?.done_today).toBe(false)
+
+  // Reload while still offline: app + data + the queued change all come back.
+  await page.waitForTimeout(1200) // let the cache save (throttled)
+  await page.reload()
+  await expect(card(page, 'Walk')).toBeVisible()
+  await expect(card(page, 'Walk').getByRole('button', { name: 'Mark not done' })).toBeVisible()
+  await expect(banner(page)).toContainText('1 waiting')
+  expect((await listHabits(ctx)).find((h) => h.id === id)?.done_today).toBe(false)
+
+  await context.setOffline(false)
+  await expect.poll(async () => (await listHabits(ctx)).find((h) => h.id === id)?.done_today).toBe(true)
+  await expect(banner(page)).toHaveCount(0, { timeout: 10_000 })
+  await expect(card(page, 'Walk').getByRole('button', { name: 'Mark not done' })).toBeVisible()
+})
+
+test('a note and a count written offline both sync, in order', async ({ page, ctx, context }) => {
+  const id = await createHabit(ctx, { name: 'Read', target: 5, startedOn: day(-3) })
+  await loadAndCache(page)
+  await context.setOffline(true)
+  const c = card(page, 'Read')
+  for (let i = 0; i < 3; i++) await c.getByRole('button', { name: 'One more' }).click()
+  await expect(c).toContainText('3/5')
+  await c.getByRole('button', { name: 'Read details' }).click()
+  const notes = page.getByRole('region', { name: 'Notes' })
+  await notes.getByRole('button', { name: 'Add note' }).click()
+  await notes.getByRole('textbox', { name: 'Note text' }).fill('on the train')
+  await notes.getByRole('button', { name: 'Save' }).click()
+  await expect(notes.getByRole('button', { name: /on the train/ })).toBeVisible()
+  expect(await getNotes(ctx, id)).toEqual([])
+
+  await context.setOffline(false)
+  await expect.poll(async () => (await listHabits(ctx))[0]?.count_today).toBe(3)
+  await expect.poll(() => getNotes(ctx, id)).toEqual([{ date: day(0), text: 'on the train' }])
+})
+
+test('online-only actions are refused offline, with a message', async ({ page, ctx, context }) => {
+  await createHabit(ctx, { name: 'Keep' })
+  await loadAndCache(page)
+  await context.setOffline(true)
+  await page.getByRole('button', { name: /New habit/ }).first().click()
+  await page.getByPlaceholder('Habit name').fill('Nope')
+  await page.getByRole('button', { name: 'Create habit' }).click()
+  await expect(banner(page)).toContainText('needs a connection')
+  await expect(page.getByRole('dialog', { name: 'New habit' })).toBeVisible() // kept open, nothing lost
+  await context.setOffline(false)
+  expect((await listHabits(ctx)).map((h) => h.name)).toEqual(['Keep'])
+})
+
+test('a flaky network (send fails while "online") retries instead of losing the check-in', async ({ page, ctx }) => {
+  const id = await createHabit(ctx, { name: 'Swim' })
+  await page.goto('/')
+  let failures = 0
+  await page.route('**/api/v1/habits/*/completions/*', async (route) => {
+    if (route.request().method() === 'PUT' && failures < 2) {
+      failures++
+      return route.abort('internetdisconnected')
+    }
+    return route.continue()
+  })
+  await card(page, 'Swim').getByRole('button', { name: 'Mark done' }).click()
+  await expect.poll(async () => (await listHabits(ctx)).find((h) => h.id === id)?.done_today, { timeout: 15_000 }).toBe(true)
+  expect(failures).toBe(2)
+  await expect(card(page, 'Swim').getByRole('button', { name: 'Mark not done' })).toBeVisible()
+})
