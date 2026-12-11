@@ -16,14 +16,14 @@ export const test = base.extend<{ ctx: APIRequestContext }>({
 })
 export { expect }
 
-/** A habit's card on the Today list. */
+/** A habit's card (its list item) on the Today list. */
 export function card(page: Page, name: string): Locator {
-  return page.locator('main [aria-pressed]').filter({ has: page.getByText(name, { exact: true }) })
+  return page.locator(`main li[data-habit="${name}"]`)
 }
 
-/** The swipe drawer that belongs to a card (sibling of the card surface). */
+/** The swipe drawer's buttons live inside the card's list item. */
 export function drawer(page: Page, name: string): Locator {
-  return card(page, name).locator('xpath=..')
+  return card(page, name)
 }
 
 /** Swipe a card left to reveal its Detail / Edit / Archive drawer. */
