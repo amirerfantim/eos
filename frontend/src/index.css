@@ -119,3 +119,18 @@ body::-webkit-scrollbar {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Habit templates: a swipeable row on phones (edges fade), wrapped chips on
+   wider screens where a mouse can't easily scroll sideways. */
+.template-row {
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.template-row::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 640px) {
+  .template-row {
+    mask-image: none;
+  }
+}

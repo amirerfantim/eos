@@ -12,6 +12,7 @@ import { overlay, sheet } from '../../lib/motion'
 import { useScrollLock } from '../../lib/scrollLock'
 import { useDialogFocus } from '../../lib/a11y'
 import { ALL_DAYS, PRESET_COLORS, PRESET_ICONS, WEEKDAY_LONG, WEEKDAY_SHORT, formatGoal } from './constants'
+import { TEMPLATES, type Template } from './templates'
 
 // Goal amounts offered on the wheel.
 const TARGET_VALUES = Array.from({ length: 99 }, (_, i) => i + 1)
@@ -45,6 +46,8 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
   const [unit, setUnit] = useState('')
   const [days, setDays] = useState<number[]>(ALL_DAYS)
   const [pickerOpen, setPickerOpen] = useState(false)
+  // The template last applied (its chip stays highlighted).
+  const [template, setTemplate] = useState<string | null>(null)
 
   // Seed fields when opening.
   useEffect(() => {
@@ -57,7 +60,19 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
     setUnit(editing?.unit ?? '')
     setDays(editing?.days?.length ? editing.days : ALL_DAYS)
     setPickerOpen(false)
+    setTemplate(null)
   }, [open, editing])
+
+  const applyTemplate = (t: Template) => {
+    setName(t.name)
+    setIcon(t.icon)
+    setColor(t.color)
+    setTarget(t.target)
+    setPeriod(t.period)
+    setUnit(t.unit ?? '')
+    setDays(t.days)
+    setTemplate(t.name)
+  }
 
   // Close on Escape.
   useEffect(() => {
@@ -125,6 +140,40 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
                 <X size={18} />
               </button>
             </div>
+
+            {/* templates (new habits only): one tap fills the form */}
+            {!editing && (
+              <div className="mb-5">
+                <Label>Start from a template</Label>
+                <div
+                  role="group"
+                  aria-label="Templates"
+                  className="template-row -mx-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+                >
+                  {TEMPLATES.map((t) => {
+                    const on = template === t.name
+                    return (
+                      <motion.button
+                        key={t.name}
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => applyTemplate(t)}
+                        aria-pressed={on}
+                        title={formatGoal(t.target, t.period, t.unit, t.days)}
+                        className="flex flex-none items-center gap-1.5 rounded-full border py-1.5 pl-2 pr-3 text-sm font-medium text-ink transition-colors"
+                        style={{
+                          borderColor: on ? t.color : 'var(--line)',
+                          background: on ? `color-mix(in srgb, ${t.color} 16%, var(--surface))` : 'var(--surface-2)',
+                        }}
+                      >
+                        <span className="text-base leading-none">{t.icon}</span>
+                        {t.name}
+                      </motion.button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* preview + name */}
             <div className="mb-5 flex items-center gap-3">
