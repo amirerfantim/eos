@@ -1,9 +1,11 @@
 import { MotionConfig } from 'framer-motion'
+import { useState } from 'react'
 import { Ambient } from './components/Ambient'
 import { OfflineBanner } from './components/OfflineBanner'
 import { LoginView } from './features/auth/LoginView'
 import { useMe, useSignedOutListener } from './features/auth/queries'
 import { TodayView } from './features/dashboard/TodayView'
+import { QUICK_PARAM, QuickView } from './features/quick/QuickView'
 import { useSyncTimezone } from './features/settings/useSyncTimezone'
 
 export default function App() {
@@ -32,6 +34,19 @@ function AuthGate() {
 
 function SignedIn() {
   useSyncTimezone()
+  // `/?quick` (the app icon's "Quick check-in" shortcut) opens the small
+  // check-in screen; "Open full app" switches over without a reload.
+  const [quick, setQuick] = useState(() => new URLSearchParams(window.location.search).has(QUICK_PARAM))
+  if (quick) {
+    return (
+      <QuickView
+        onOpenApp={() => {
+          window.history.replaceState(null, '', '/')
+          setQuick(false)
+        }}
+      />
+    )
+  }
   return <TodayView />
 }
 

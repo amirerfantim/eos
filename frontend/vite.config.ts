@@ -23,6 +23,17 @@ export default defineConfig({
         background_color: '#0b0b0d',
         display: 'standalone',
         start_url: '/',
+        // Long-press the installed app icon (Android / desktop Chrome; iOS
+        // doesn't support shortcuts — use a bookmark to /?quick there).
+        shortcuts: [
+          {
+            name: 'Quick check-in',
+            short_name: 'Check in',
+            description: 'Only today’s habits, big buttons',
+            url: '/?quick',
+            icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+          },
+        ],
         icons: [
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: '/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
