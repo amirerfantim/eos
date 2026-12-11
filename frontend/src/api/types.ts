@@ -2,6 +2,11 @@
 // OpenAPI-generated types live in ./generated.ts; these are the hand-picked
 // shapes the UI works with directly.
 
+/** The signed-in account (Eos has exactly one). */
+export interface Account {
+  email: string
+}
+
 export type GoalPeriod = 'day' | 'week'
 
 export interface Habit {

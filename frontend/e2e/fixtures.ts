@@ -1,10 +1,24 @@
 // Shared fixtures: every test starts from an empty (throwaway) database and
 // gets `ctx` for quick API setup.
+import AxeBuilder from '@axe-core/playwright'
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
-import { api, resetAll } from './api'
+import { api, CLIENT_HEADERS, EMAIL, PASSWORD, resetAll } from './api'
 import type { APIRequestContext } from '@playwright/test'
 
-export const test = base.extend<{ ctx: APIRequestContext }>({
+export const test = base.extend<{ ctx: APIRequestContext; signedIn: boolean }>({
+  // Each test's browser starts signed in (its own session), unless it sets
+  // `test.use({ signedIn: false })`.
+  signedIn: [true, { option: true }],
+  page: async ({ page, signedIn }, provide) => {
+    if (signedIn) {
+      const r = await page.request.post('/api/v1/auth/login', {
+        data: { email: EMAIL, password: PASSWORD },
+        headers: CLIENT_HEADERS,
+      })
+      if (!r.ok()) throw new Error(`login failed: ${r.status()} ${await r.text()}`)
+    }
+    await provide(page)
+  },
   // Playwright requires the `{}` (fixture dependencies) to be a destructuring.
   // oxlint-disable-next-line no-empty-pattern
   ctx: async ({}, provide) => {
@@ -49,4 +63,14 @@ export function ring(page: Page): Locator {
 export async function expectNoHorizontalScroll(page: Page) {
   const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
   expect(sw).toBeLessThanOrEqual(iw)
+}
+
+/** Axe scan; fails on serious/critical WCAG A/AA violations. */
+export async function scan(page: Page, where: string) {
+  // Let entrance animations finish (axe would measure contrast mid-fade).
+  await page.waitForTimeout(900)
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  const report = bad.map((v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.slice(0, 4).map((n) => n.target.join(' ')).join('\n  ')}`)
+  expect(report, `${where}:\n${report.join('\n')}`).toEqual([])
 }

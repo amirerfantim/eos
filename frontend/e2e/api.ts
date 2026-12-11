@@ -21,8 +21,18 @@ export interface HabitIn {
   days?: number[]
 }
 
+// The test account (start-api.sh / CI create it).
+export const EMAIL = process.env.E2E_EMAIL ?? 'e2e@eos.test'
+export const PASSWORD = process.env.E2E_PASSWORD ?? 'e2e-password-123'
+
+/** Writes must carry this header (the server's CSRF guard). */
+export const CLIENT_HEADERS = { 'X-Eos-Client': '1' }
+
+/** A signed-in API context. */
 export async function api(): Promise<APIRequestContext> {
-  return request.newContext({ baseURL: API + '/' })
+  const ctx = await request.newContext({ baseURL: API + '/', extraHTTPHeaders: CLIENT_HEADERS })
+  await ok(await ctx.post('auth/login', { data: { email: EMAIL, password: PASSWORD } }))
+  return ctx
 }
 
 async function ok<T>(res: import('@playwright/test').APIResponse): Promise<T> {

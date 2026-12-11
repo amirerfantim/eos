@@ -13,5 +13,9 @@ pnpm --dir frontend e2e            # all, phone (390px) + desktop
 pnpm --dir frontend e2e --project=phone -g archive
 ```
 
+`start-api.sh` also creates the test account (`e2e@eos.test`, see `api.ts`).
+Every test's browser signs in with its own session; a test that needs to be
+signed out uses `test.use({ signedIn: false })`.
+
 CI runs the same suite (`.github/workflows/ci.yml`, job "Browser tests").
 Unit tests (pure logic) are separate: `pnpm --dir frontend test`.

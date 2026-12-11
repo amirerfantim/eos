@@ -31,8 +31,30 @@ export interface NoteVars {
   text: string
 }
 
-export const sendCount = ({ habitId, date, count }: CountVars) => api.setCompletion(habitId, date, count)
-export const sendNote = ({ habitId, date, text }: NoteVars) => api.setNote(habitId, date, text)
+/** Fired after a successful sign-in (see features/auth). */
+export const SIGNED_IN_EVENT = 'eos:signed-in'
+
+function waitForSignIn(): Promise<void> {
+  return new Promise((resolve) => window.addEventListener(SIGNED_IN_EVENT, () => resolve(), { once: true }))
+}
+
+/** Send, but if the session has expired (401) hold the write until the user
+ *  signs in again, then send it — never drop it. The write stays pending, so
+ *  it's also saved across a reload (see `persister`). */
+export async function untilSignedIn<T>(send: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await send()
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) throw e
+      await waitForSignIn()
+    }
+  }
+}
+
+export const sendCount = ({ habitId, date, count }: CountVars) =>
+  untilSignedIn(() => api.setCompletion(habitId, date, count))
+export const sendNote = ({ habitId, date, text }: NoteVars) => untilSignedIn(() => api.setNote(habitId, date, text))
 
 /** Keep retrying a queued write on *network* failures (flaky signal while the
  *  device still claims to be online) instead of dropping it; a real answer
@@ -96,7 +118,27 @@ const safeStorage: Storage | undefined = (() => {
   }
 })()
 
-export const persister = createSyncStoragePersister({ storage: safeStorage, key: 'eos-cache' })
+const basePersister = createSyncStoragePersister({ storage: safeStorage, key: 'eos-cache' })
+
+/** Pending writes are saved — paused ones (offline) *and* ones still being
+ *  sent or held for sign-in — and come back paused, so they resume after a
+ *  reload. (They're idempotent "set to" writes, so a repeat is harmless.) */
+export const shouldSaveMutation = (m: { state: { status: string } }) => m.state.status === 'pending'
+
+type Persisted = Awaited<ReturnType<typeof basePersister.restoreClient>>
+
+export function markRestoredWritesPaused(saved: Persisted): Persisted {
+  if (!saved) return saved
+  const mutations = saved.clientState.mutations.map((m) =>
+    m.state.status === 'pending' ? { ...m, state: { ...m.state, isPaused: true } } : m,
+  )
+  return { ...saved, clientState: { ...saved.clientState, mutations } }
+}
+
+export const persister = {
+  ...basePersister,
+  restoreClient: async () => markRestoredWritesPaused(await basePersister.restoreClient()),
+}
 
 /** Bump when cached data shapes change, so old caches are dropped. */
 export const CACHE_BUSTER = 'v1'

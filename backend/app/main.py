@@ -5,12 +5,15 @@ probes. Database schema is managed by Alembic (applied on container start), not
 created here — so this stays stateless and cloud/orchestrator friendly.
 """
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.db import engine
+from app.features.auth.deps import require_user
+from app.features.auth.router import router as auth_router
 from app.features.backup.router import router as backup_router
 from app.features.completions.router import router as completions_router
 from app.features.habits.router import router as habits_router
@@ -33,7 +36,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount each feature module's router under the versioned API prefix.
+_UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+CLIENT_HEADER = "x-eos-client"
+
+
+@app.middleware("http")
+async def require_client_header(request: Request, call_next):
+    """CSRF guard: writes must carry a custom header. A page on another site
+    can't add one without a CORS preflight, which only our own origins pass —
+    so a forged form/fetch from elsewhere can never ride the session cookie."""
+    if (
+        request.method in _UNSAFE
+        and request.url.path.startswith(settings.api_v1_prefix)
+        and CLIENT_HEADER not in request.headers
+    ):
+        return JSONResponse({"detail": "Missing X-Eos-Client header"}, status_code=403)
+    return await call_next(request)
+
+
+app.include_router(auth_router, prefix=settings.api_v1_prefix)
+
+# Every feature router sits behind sign-in. (/health, /ready and the OpenAPI
+# docs stay public.)
 for router in (
     habits_router,
     completions_router,
@@ -42,7 +66,9 @@ for router in (
     stats_router,
     backup_router,
 ):
-    app.include_router(router, prefix=settings.api_v1_prefix)
+    app.include_router(
+        router, prefix=settings.api_v1_prefix, dependencies=[Depends(require_user)]
+    )
 
 
 @app.get("/health", tags=["meta"])

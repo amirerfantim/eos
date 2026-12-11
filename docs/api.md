@@ -10,6 +10,51 @@ the timezone stored in settings (the frontend syncs the browser's timezone).
 - `GET /health` → `{ "status": "ok" }` (no prefix; liveness)
 - `GET /ready` → `{ "status": "ready" }`, or `503` if the database is unreachable
 
+## Sign-in
+
+Everything below `/api/v1` needs a signed-in session, except `/auth/login`
+and `/auth/logout`. Without one → `401 {"detail": "Not signed in"}`.
+`/health`, `/ready` and `/docs` / `/openapi.json` stay public.
+
+Eos has **one account** and no sign-up endpoint. Make it (or reset its
+password, which signs out every device) from the command line:
+```sh
+docker compose exec backend python -m app.cli create-user --email you@example.com
+docker compose exec backend python -m app.cli set-password --email you@example.com
+```
+The password is asked for (hidden), or read from `$EOS_PASSWORD`, or from the
+first line of stdin when not on a terminal.
+
+The session is an `HttpOnly` cookie (`eos_session`, 30 days, renewed when
+used; only its SHA-256 is stored). Cookie settings via env:
+`SESSION_COOKIE_SECURE` (set `true` behind HTTPS), `SESSION_COOKIE_SAMESITE`
+(`lax`; use `none` + secure if the frontend is on another site),
+`SESSION_DAYS`.
+
+**Writes need a header:** every `POST`/`PUT`/`PATCH`/`DELETE` under
+`/api/v1` must send `X-Eos-Client: 1` (any value), else `403`. Other sites
+can't add it without passing CORS, so they can't forge requests (CSRF).
+
+**Guessing is slowed down:** after `LOGIN_MAX_FAILURES` (default 10) failed
+sign-ins from one address or for one email within 15 minutes → `429` with
+`Retry-After`, until the window passes.
+
+### `POST /auth/login`
+`{ "email": "...", "password": "..." }` → `200 { "email": "..." }` and sets
+the cookie. Email is trimmed and case-insensitive. Wrong email or password →
+`401 {"detail": "Wrong email or password"}` (the same for both).
+
+### `POST /auth/logout`
+Ends this device's session and clears the cookie → `204`. Safe when already
+signed out.
+
+### `GET /auth/me`
+`{ "email": "..." }`, or `401`.
+
+### `POST /auth/password`
+`{ "current_password": "...", "new_password": "..." }` (new: 8+ characters) →
+`204`. Signs out every *other* device. Wrong current password → `400`.
+
 ## Habits
 
 A habit has a goal: do it `target` times per `period` (`"day"` or `"week"`;

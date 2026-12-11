@@ -4,6 +4,7 @@
 
 import type {
   AppSettings,
+  Account,
   DayCount,
   DayNote,
   DaySummary,
@@ -24,11 +25,24 @@ export class ApiError extends Error {
   }
 }
 
+// Every write carries this header: the server refuses writes without it, so a
+// page on another site can't forge one with the sign-in cookie (CSRF guard).
+const HEADERS = { 'Content-Type': 'application/json', 'X-Eos-Client': '1' }
+
+/** Fired when the server says the session is gone (expired, signed out
+ *  elsewhere) — the app then shows the sign-in screen. */
+export const SIGNED_OUT_EVENT = 'eos:signed-out'
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: HEADERS,
+    // Send the session cookie (also when the API lives on another origin).
+    credentials: 'include',
     ...init,
   })
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT))
+  }
   if (!res.ok) {
     const body = await res.text().catch(() => '')
     let message = body || res.statusText
@@ -48,6 +62,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  /** The signed-in account, or null when not signed in. */
+  me: async (): Promise<Account | null> => {
+    try {
+      return await request<Account>('/auth/me')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return null
+      throw e
+    }
+  },
+
+  login: (email: string, password: string) =>
+    request<Account>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+
+  /** Other devices are signed out; this one stays. */
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>('/auth/password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
+
   /** List habits with stats. `on` (YYYY-MM-DD) time-travels to a past day. */
   listHabits: (on?: string) =>
     request<Habit[]>(`/habits${on ? `?on=${on}` : ''}`),
@@ -112,7 +145,8 @@ export const api = {
 
   /** Download a backup file (JSON or CSV) as a Blob + the server's filename. */
   downloadBackup: async (kind: 'json' | 'csv') => {
-    const res = await fetch(`${BASE}/backup/${kind === 'json' ? 'export' : 'export.csv'}`)
+    const res = await fetch(`${BASE}/backup/${kind === 'json' ? 'export' : 'export.csv'}`, { credentials: 'include' })
+    if (res.status === 401) window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT))
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1]
     return { blob: await res.blob(), name: name ?? `eos-backup.${kind}` }
