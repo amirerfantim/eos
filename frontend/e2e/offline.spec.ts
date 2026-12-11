@@ -18,6 +18,8 @@ async function loadAndCache(page: Page) {
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
   })
+  // The data has loaded (and is cached) before the test goes offline.
+  await expect(page.locator('main li[data-habit]').first()).toBeVisible()
 }
 
 test('a check-in made offline survives a reload and syncs when back online', async ({ page, ctx, context }) => {
