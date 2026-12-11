@@ -103,6 +103,10 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://eos:eos@localhost:5432/eos_e2e
       E2E_API: http://localhost:8011
+      LOGIN_MAX_FAILURES: "1000" # tests try wrong passwords on purpose
+      # Throwaway account for the throwaway database (see frontend/e2e/api.ts).
+      E2E_EMAIL: e2e@eos.test
+      E2E_PASSWORD: e2e-password-123
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -110,11 +114,12 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/constraints.txt
-      - name: Start the e2e API (migrations + uvicorn on :8011)
+      - name: Start the e2e API (migrations + test account + uvicorn on :8011)
         working-directory: backend
         run: |
           pip install -c constraints.txt .
           alembic upgrade head
+          EOS_PASSWORD="$E2E_PASSWORD" python -m app.cli create-user --email "$E2E_EMAIL"
           nohup uvicorn app.main:app --host 127.0.0.1 --port 8011 > ../api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8011/ready && exit 0; sleep 1; done
           cat ../api.log; exit 1

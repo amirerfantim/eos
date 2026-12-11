@@ -27,6 +27,8 @@ from sqlmodel import SQLModel
 
 import app.models  # noqa: F401 — registers tables on SQLModel.metadata
 from app.core.db import get_session
+from app.features.auth import limiter, security
+from app.features.auth import service as auth_service
 from app.features.habits import router as habits_router
 from app.features.stats import router as stats_router
 from app.main import app
@@ -85,7 +87,12 @@ async def engine(pg_schema):
         return
     eng = create_async_engine(TEST_DATABASE_URL)
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE habit, completion, settings CASCADE"))
+        await conn.execute(
+            text(
+                "TRUNCATE habit, completion, daynote, settings,"
+                " auth_session, app_user CASCADE"
+            )
+        )
     yield eng
     await eng.dispose()
 
@@ -103,17 +110,50 @@ def today(monkeypatch) -> dt.date:
     return TODAY
 
 
+EMAIL = "me@example.com"
+PASSWORD = "correct horse battery"
+CLIENT_HEADERS = {"X-Eos-Client": "1"}
+
+
 @pytest.fixture
-async def client(session_factory, today) -> AsyncGenerator[AsyncClient, None]:
+def fast_hash(monkeypatch):
+    """Cheap scrypt for tests (hashes carry their own cost, so this only
+    affects hashes made during the test)."""
+    monkeypatch.setattr(security, "SCRYPT_N", 2**10)
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+@pytest.fixture
+async def anon_client(
+    session_factory, today, fast_hash
+) -> AsyncGenerator[AsyncClient, None]:
+    """A client that isn't signed in (the account exists)."""
+
     async def _session() -> AsyncGenerator[AsyncSession, None]:
         async with session_factory() as s:
             yield s
 
     app.dependency_overrides[get_session] = _session
+    async with session_factory() as s:
+        await auth_service.create_user(s, EMAIL, PASSWORD)
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test/api/v1") as c:
+    async with AsyncClient(
+        transport=transport, base_url="http://test/api/v1", headers=CLIENT_HEADERS
+    ) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def client(anon_client) -> AsyncClient:
+    """A signed-in client — what almost every test uses."""
+    r = await anon_client.post(
+        "/auth/login", json={"email": EMAIL, "password": PASSWORD}
+    )
+    assert r.status_code == 200, r.text
+    return anon_client
 
 
 @pytest.fixture

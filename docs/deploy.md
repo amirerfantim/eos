@@ -20,6 +20,7 @@ Baremetal/VM stays supported via existing `docker-compose.yml` — do **not** re
    ```
 2. **DB over TLS** for Neon. Add `db_require_ssl: bool = False` to `app/core/config.py`, and in `app/core/db.py` + `migrations/env.py` pass `connect_args={"ssl": True}` when set. Set `DB_REQUIRE_SSL=true` on Render.
 3. **CORS**: set `CORS_ORIGINS=["https://eos.pages.dev"]` on Render (env is already read by config).
+   **Sign-in cookie**: Pages and Render are different sites, so also set `SESSION_COOKIE_SECURE=true` and `SESSION_COOKIE_SAMESITE=none` (the frontend already sends `credentials: 'include'`). Simpler alternative: serve the API under the same site (e.g. a Pages Function / custom domain proxy for `/api`) and keep `lax`. After the first deploy, create the account: `python -m app.cli create-user --email …` in a Render shell.
 4. **`render.yaml`** (repo root) blueprint: `runtime: docker`, `dockerfilePath: ./backend/Dockerfile`, `dockerContext: ./backend`, `plan: free`, `healthCheckPath: /health`, envVars: `DATABASE_URL` (Neon, sync:false), `DB_REQUIRE_SSL=true`, `CORS_ORIGINS` (sync:false). Migrations auto-run via entrypoint (`alembic upgrade head`).
 5. **`frontend/public/_redirects`** for SPA fallback: `/*  /index.html  200`.
 6. **`frontend/package.json`**: add `"packageManager": "pnpm@11.10.0"` so CF Pages uses pnpm.

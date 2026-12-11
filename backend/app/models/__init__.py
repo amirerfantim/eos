@@ -92,6 +92,32 @@ class DayNote(SQLModel, table=True):
     habit: Habit = Relationship(back_populates="notes")
 
 
+class User(SQLModel, table=True):
+    """The account that may sign in. Eos is single-user: exactly one row,
+    made from the command line (`python -m app.cli create-user`); there is no
+    sign-up endpoint. Habits aren't tied to a user — the whole app is theirs.
+    """
+
+    __tablename__ = "app_user"  # "user" is reserved in Postgres
+
+    id: str = Field(default_factory=_uuid, primary_key=True)
+    email: str = Field(unique=True, index=True)  # stored lower-cased
+    password_hash: str  # scrypt, self-describing (see auth/security.py)
+    created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
+
+
+class AuthSession(SQLModel, table=True):
+    """A signed-in device. The cookie holds a random token; only its SHA-256
+    is stored, so a leaked database can't be replayed as a login."""
+
+    __tablename__ = "auth_session"
+
+    id: str = Field(primary_key=True)  # sha256 hex of the cookie token
+    user_id: str = Field(foreign_key="app_user.id", index=True)
+    created_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
+    expires_at: dt.datetime
+
+
 class Settings(SQLModel, table=True):
     """Singleton application settings.
 
