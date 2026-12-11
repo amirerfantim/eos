@@ -1,5 +1,6 @@
 import { MotionConfig } from 'framer-motion'
 import { Ambient } from './components/Ambient'
+import { OfflineBanner } from './components/OfflineBanner'
 import { TodayView } from './features/dashboard/TodayView'
 import { useSyncTimezone } from './features/settings/useSyncTimezone'
 
@@ -10,6 +11,7 @@ export default function App() {
     // (transforms are skipped; opacity/colour still fade).
     <MotionConfig reducedMotion="user">
       <Ambient />
+      <OfflineBanner />
       <TodayView />
     </MotionConfig>
   )

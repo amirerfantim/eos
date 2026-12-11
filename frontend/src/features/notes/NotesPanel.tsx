@@ -46,12 +46,12 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
 
   const save = () => {
     if (!editing) return
-    setNote.mutate(editing)
+    setNote.mutate({ habitId, ...editing })
     setEditing(null)
   }
   const remove = () => {
     if (!editing) return
-    setNote.mutate({ date: editing.date, text: '' })
+    setNote.mutate({ habitId, date: editing.date, text: '' })
     setEditing(null)
   }
 

@@ -17,6 +17,7 @@ import { useCallback } from 'react'
 import { api } from '../../api/client'
 import type { DaySummary, Habit, HabitCreate, HabitUpdate } from '../../api/types'
 import { todayISO } from '../../lib/date'
+import { offlineKeys, offlineRetry, sendCount } from '../../lib/offline'
 
 export const habitKeys = {
   all: ['habits'] as const,
@@ -204,9 +205,13 @@ export function useSetCount(on: string) {
     [qc, on],
   )
 
+  // Works offline: pauses, is saved, and is sent when back online (lib/offline).
   const commit = useMutation({
-    mutationFn: ({ habit, count }: { habit: Habit; count: number }) =>
-      api.setCompletion(habit.id, on, clamp(count, 0, habit.target)),
+    mutationKey: offlineKeys.count,
+    networkMode: 'online',
+    scope: { id: 'set-count' }, // in order
+    ...offlineRetry,
+    mutationFn: sendCount,
     onMutate: async () => {
       // The preview already updated the cache; just stop an in-flight refetch
       // from clobbering it before the write lands.

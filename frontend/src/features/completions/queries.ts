@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
+import { offlineKeys, offlineRetry, sendCount, type CountVars } from '../../lib/offline'
 import type { DayCount } from '../../api/types'
 import { habitKeys } from '../habits/queries'
 
@@ -27,13 +28,17 @@ export function useCompletions(habitId: string, from: string, to: string) {
 export function useSetDayCount(habitId: string, from: string, to: string) {
   const qc = useQueryClient()
   const key = completionKeys.range(habitId, from, to)
-  const mutationKey = ['set-day-count', habitId] as const
+  const mutationKey = [...offlineKeys.dayCount, habitId] as const
+  // Works offline: pauses, is saved, and is sent when back online (lib/offline).
   return useMutation({
     mutationKey,
+    networkMode: 'online',
     scope: { id: `set-day-count-${habitId}` },
-    mutationFn: ({ date, count }: { date: string; count: number }) =>
-      api.setCompletion(habitId, date, count),
-    onMutate: async ({ date, count }) => {
+    ...offlineRetry,
+    // Variables carry the habit too, so a write restored after a reload is
+    // self-contained (lib/offline).
+    mutationFn: (vars: CountVars) => sendCount(vars),
+    onMutate: async ({ date, count }: CountVars) => {
       await qc.cancelQueries({ queryKey: key })
       const prev = qc.getQueryData<DayCount[]>(key)
       qc.setQueryData<DayCount[]>(key, (old = []) => {

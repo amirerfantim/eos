@@ -13,6 +13,7 @@ import type { ImportResult } from '../../api/types'
 import { overlay } from '../../lib/motion'
 import { useExitingPointerStyle } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { requireOnline } from '../../lib/offline'
 import { useDialogFocus } from '../../lib/a11y'
 
 interface Props {
@@ -63,6 +64,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
 
   const download = async (kind: 'json' | 'csv') => {
+    if (!requireOnline()) return
     setBusy(kind)
     setError(null)
     try {
@@ -99,7 +101,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
   }
 
   const runImport = async () => {
-    if (!preview) return
+    if (!preview || !requireOnline()) return
     setBusy('import')
     setError(null)
     try {

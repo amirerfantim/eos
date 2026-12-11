@@ -11,6 +11,7 @@ import { dateOnly, parseISO } from '../../lib/date'
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
+import { requireOnline } from '../../lib/offline'
 import { useDialogFocus } from '../../lib/a11y'
 import { useDeleteHabit } from './queries'
 
@@ -109,6 +110,7 @@ function Row({ habit, onRestore, onOpen }: { habit: Habit; onRestore: (h: Habit)
     if (timer.current !== null) clearTimeout(timer.current)
   }, [])
   const onDelete = () => {
+    if (!requireOnline()) return
     if (armed) {
       if (timer.current !== null) clearTimeout(timer.current)
       remove.mutate(habit.id)
