@@ -17,6 +17,8 @@ from app.features.habits.schemas import (
     HabitReorder,
     HabitUpdate,
     HabitWithStats,
+    PauseCreate,
+    PauseRead,
 )
 from app.features.settings import service as settings_service
 from app.models import Habit
@@ -24,18 +26,29 @@ from app.models import Habit
 router = APIRouter(prefix="/habits", tags=["habits"])
 
 
+MAX_PAUSE_DAYS = 365
+
+
 def _with_stats(
-    habit: Habit, counts: dict[dt.date, int], today: dt.date
+    habit: Habit,
+    counts: dict[dt.date, int],
+    today: dt.date,
+    pauses: list[stats.Pause] | None = None,
 ) -> HabitWithStats:
     """Combine a habit row with its computed streak/progress stats."""
+    pauses = pauses or []
     done_today, count_today, current, best = stats.compute_stats(
-        counts, today, habit.target, habit.period, habit.days
+        counts, today, habit.target, habit.period, habit.days, pauses
     )
+    covering = next((p for p in pauses if p[0] <= today <= p[1]), None)
     fields = habit.model_dump()
     fields["days"] = stats.days_to_list(habit.days)
     return HabitWithStats(
         **fields,
         scheduled_today=counts_on(habit, today),
+        paused_today=covering is not None,
+        paused_until=covering[1] if covering else None,
+        pauses=[PauseRead(start=a, end=b) for a, b in pauses],
         done_today=done_today,
         count_today=count_today,
         current_streak=current,
@@ -71,6 +84,7 @@ async def list_habits(
     reference = on or await _today(session)
     habits = await service.list_habits(session)
     grouped = await service.all_done_counts(session)
+    paused = await service.all_pauses(session)
     # Every habit is shown on every day so the user can backfill a habit into a
     # past day (which moves its start date back — see completions.set_count).
     # Whether a habit *counts* toward a day's rate is decided by the client and
@@ -78,7 +92,7 @@ async def list_habits(
     # Archived habits drop out from their archive day on, but still show on
     # earlier days (they were part of those days).
     return [
-        _with_stats(h, grouped.get(h.id, {}), reference)
+        _with_stats(h, grouped.get(h.id, {}), reference, paused.get(h.id))
         for h in habits
         if service.active_on(h, reference)
     ]
@@ -91,7 +105,10 @@ async def list_archived(session: SessionDep) -> list[HabitWithStats]:
     habits = [h for h in await service.list_habits(session) if h.archived_at]
     habits.sort(key=lambda h: h.archived_at, reverse=True)
     grouped = await service.all_done_counts(session)
-    return [_with_stats(h, grouped.get(h.id, {}), today) for h in habits]
+    paused = await service.all_pauses(session)
+    return [
+        _with_stats(h, grouped.get(h.id, {}), today, paused.get(h.id)) for h in habits
+    ]
 
 
 # Newest-first so the tightest window loads first; capped to keep it cheap.
@@ -119,6 +136,7 @@ async def day_summaries(
 
     habits = await service.list_habits(session)
     grouped = await service.all_done_counts(session)
+    paused = await service.all_pauses(session)
 
     out: list[DaySummary] = []
     day = from_
@@ -132,12 +150,19 @@ async def day_summaries(
             if h.created_at.date() <= day
             and service.active_on(h, day)
             and counts_on(h, day)  # rest days don't count toward a day's rate
+            and not stats.is_paused(paused.get(h.id, ()), day)  # nor paused ones
         ]
         done = 0
         progress = 0.0
         for h in existing:
             met, count, _, _ = stats.compute_stats(
-                grouped.get(h.id, {}), day, h.target, h.period, h.days
+                grouped.get(h.id, {}),
+                day,
+                h.target,
+                h.period,
+                h.days,
+                paused.get(h.id, ()),
+                with_best=False,
             )
             done += met
             progress += stats.goal_fraction(met, count, h.target)
@@ -184,8 +209,14 @@ async def update_habit(
             status.HTTP_400_BAD_REQUEST, detail="Start date can't be in the future"
         )
     updated = await service.update_habit(session, habit, payload)
+    return await _one(session, updated, today)
+
+
+async def _one(session: SessionDep, habit: Habit, today: dt.date) -> HabitWithStats:
+    """One habit with its stats as of `today`."""
     grouped = await service.all_done_counts(session)
-    return _with_stats(updated, grouped.get(habit_id, {}), today)
+    paused = await service.all_pauses(session)
+    return _with_stats(habit, grouped.get(habit.id, {}), today, paused.get(habit.id))
 
 
 async def _get_or_404(session: SessionDep, habit_id: str) -> Habit:
@@ -202,8 +233,7 @@ async def archive_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
     habit = await _get_or_404(session, habit_id)
     today = await _today(session)
     habit = await service.set_archived(session, habit, today)
-    grouped = await service.all_done_counts(session)
-    return _with_stats(habit, grouped.get(habit_id, {}), today)
+    return await _one(session, habit, today)
 
 
 @router.post("/{habit_id}/restore", response_model=HabitWithStats)
@@ -212,8 +242,41 @@ async def restore_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
     habit = await _get_or_404(session, habit_id)
     today = await _today(session)
     habit = await service.set_archived(session, habit, None)
-    grouped = await service.all_done_counts(session)
-    return _with_stats(habit, grouped.get(habit_id, {}), today)
+    return await _one(session, habit, today)
+
+
+@router.post("/{habit_id}/pause", response_model=HabitWithStats)
+async def pause_habit(
+    habit_id: str, payload: PauseCreate, session: SessionDep
+) -> HabitWithStats:
+    """Pause from today through `until` (inclusive) — e.g. a holiday. Paused
+    days are like rest days. Already paused → the pause gets the new end."""
+    habit = await _get_or_404(session, habit_id)
+    today = await _today(session)
+    if habit.archived_at is not None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="An archived habit can't be paused"
+        )
+    if payload.until < today:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="The pause can't end before today"
+        )
+    if (payload.until - today).days >= MAX_PAUSE_DAYS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail=f"A pause can last at most {MAX_PAUSE_DAYS} days",
+        )
+    await service.pause(session, habit, today, payload.until)
+    return await _one(session, habit, today)
+
+
+@router.post("/{habit_id}/resume", response_model=HabitWithStats)
+async def resume_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
+    """End the current pause; today counts again (idempotent)."""
+    habit = await _get_or_404(session, habit_id)
+    today = await _today(session)
+    await service.resume(session, habit, today)
+    return await _one(session, habit, today)
 
 
 @router.delete("/{habit_id}", status_code=status.HTTP_204_NO_CONTENT)

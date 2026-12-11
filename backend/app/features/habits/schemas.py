@@ -81,10 +81,24 @@ class HabitWithStats(HabitBase):
     created_at: dt.datetime
     archived_at: dt.datetime | None = None  # set → archived from that day on
     scheduled_today: bool = True  # False on a daily goal's rest day
+    paused_today: bool = False  # the day is inside a pause
+    paused_until: dt.date | None = None  # last day of that pause
+    pauses: list["PauseRead"] = []  # every pause, oldest first
     done_today: bool  # current period's target met
     count_today: int  # progress within the current period (day or week)
     current_streak: int
     best_streak: int
+
+
+class PauseRead(SQLModel):
+    start: dt.date
+    end: dt.date  # inclusive
+
+
+class PauseCreate(SQLModel):
+    """Pause from today through `until` (inclusive)."""
+
+    until: dt.date
 
 
 class DaySummary(SQLModel):

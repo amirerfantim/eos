@@ -90,7 +90,7 @@ async def engine(pg_schema):
         await conn.execute(
             text(
                 "TRUNCATE habit, completion, daynote, settings,"
-                " auth_session, app_user CASCADE"
+                " habit_pause, auth_session, app_user CASCADE"
             )
         )
     yield eng

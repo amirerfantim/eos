@@ -51,6 +51,10 @@ class Habit(SQLModel, table=True):
         back_populates="habit",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
+    pauses: list["HabitPause"] = Relationship(
+        back_populates="habit",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
 
 
 class Completion(SQLModel, table=True):
@@ -90,6 +94,23 @@ class DayNote(SQLModel, table=True):
     updated_at: dt.datetime = Field(default_factory=lambda: dt.datetime.now(dt.UTC))
 
     habit: Habit = Relationship(back_populates="notes")
+
+
+class HabitPause(SQLModel, table=True):
+    """A stretch of days a habit is paused (holiday, sick week), inclusive.
+
+    Paused days are like rest days: they don't count toward rates and neither
+    extend nor break a streak. Past pauses are kept, so history stays right.
+    """
+
+    __tablename__ = "habit_pause"
+
+    id: str = Field(default_factory=_uuid, primary_key=True)
+    habit_id: str = Field(foreign_key="habit.id", index=True)
+    start: dt.date
+    end: dt.date
+
+    habit: Habit = Relationship(back_populates="pauses")
 
 
 class User(SQLModel, table=True):

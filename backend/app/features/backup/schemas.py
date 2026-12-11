@@ -1,11 +1,12 @@
 """Backup file format (version 1). Everything needed to rebuild the data:
 habits (archived too) with their goals, schedule, start/archive days, every
-day's count and every note. IDs are not included — import makes new ones."""
+day's count, every note and every pause. IDs are not included — import makes
+new ones."""
 
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 FORMAT = "eos-backup"
 VERSION = 1
@@ -21,6 +22,17 @@ class NoteIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+class PauseIn(BaseModel):
+    start: dt.date
+    end: dt.date
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "PauseIn":
+        if self.end < self.start:
+            raise ValueError("a pause can't end before it starts")
+        return self
+
+
 class HabitBackup(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon: str = Field(min_length=1, max_length=16)
@@ -34,6 +46,8 @@ class HabitBackup(BaseModel):
     archived_on: dt.date | None = None
     completions: list[DayCountIn] = Field(default_factory=list, max_length=50_000)
     notes: list[NoteIn] = Field(default_factory=list, max_length=50_000)
+    # Added later in version 1: older files simply have no pauses.
+    pauses: list[PauseIn] = Field(default_factory=list, max_length=5_000)
 
     @field_validator("days")
     @classmethod

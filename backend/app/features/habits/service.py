@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.habits import stats
 from app.features.habits.schemas import HabitCreate, HabitReorder, HabitUpdate
-from app.models import Completion, Habit
+from app.models import Completion, Habit, HabitPause
 
 
 def _days_mask(days: list[int], period: str) -> int:
@@ -152,4 +152,58 @@ async def reorder_habits(session: AsyncSession, data: HabitReorder) -> None:
 async def delete_habit(session: AsyncSession, habit: Habit) -> None:
     """Delete a habit forever (its completions cascade away)."""
     await session.delete(habit)
+    await session.commit()
+
+
+async def all_pauses(session: AsyncSession) -> dict[str, list[stats.Pause]]:
+    """Every pause, grouped as {habit_id: [(start, end), ...]} oldest first."""
+    result = await session.execute(
+        select(HabitPause.habit_id, HabitPause.start, HabitPause.end).order_by(
+            HabitPause.start
+        )
+    )
+    grouped: dict[str, list[stats.Pause]] = defaultdict(list)
+    for habit_id, start, end in result.all():
+        grouped[habit_id].append((start, end))
+    return grouped
+
+
+async def _pause_covering(
+    session: AsyncSession, habit_id: str, day: dt.date
+) -> HabitPause | None:
+    result = await session.execute(
+        select(HabitPause).where(
+            HabitPause.habit_id == habit_id,
+            HabitPause.start <= day,
+            HabitPause.end >= day,
+        )
+    )
+    return result.scalars().first()
+
+
+async def pause(
+    session: AsyncSession, habit: Habit, today: dt.date, until: dt.date
+) -> None:
+    """Pause from today through `until` (inclusive). If already paused, the
+    current pause just gets the new end day."""
+    current = await _pause_covering(session, habit.id, today)
+    if current is None:
+        session.add(HabitPause(habit_id=habit.id, start=today, end=until))
+    else:
+        current.end = until
+        session.add(current)
+    await session.commit()
+
+
+async def resume(session: AsyncSession, habit: Habit, today: dt.date) -> None:
+    """End the current pause: today counts again. A pause that started today
+    is removed entirely. Not paused → nothing changes."""
+    current = await _pause_covering(session, habit.id, today)
+    if current is None:
+        return
+    if current.start >= today:
+        await session.delete(current)
+    else:
+        current.end = today - dt.timedelta(days=1)
+        session.add(current)
     await session.commit()
