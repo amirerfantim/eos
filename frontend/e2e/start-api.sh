@@ -14,9 +14,16 @@ docker rm -f eos-e2e-api >/dev/null 2>&1 || true
 docker compose run -d --rm --name eos-e2e-api -p 8011:8000 \
   -v "$PWD/backend:/app" \
   -e DATABASE_URL=postgresql+asyncpg://eos:eos@db:5432/eos_e2e \
+  -e LOGIN_MAX_FAILURES=1000 \
   backend uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload >/dev/null
 for i in $(seq 1 30); do
-  curl -sf http://localhost:8011/ready >/dev/null && echo "e2e API ready on :8011" && exit 0
+  if curl -sf http://localhost:8011/ready >/dev/null; then
+    # The test account (see e2e/api.ts). "already exists" is fine.
+    docker exec -e EOS_PASSWORD="${E2E_PASSWORD:-e2e-password-123}" eos-e2e-api \
+      python -m app.cli create-user --email "${E2E_EMAIL:-e2e@eos.test}" 2>&1 | grep -v "already exists" || true
+    echo "e2e API ready on :8011"
+    exit 0
+  fi
   sleep 1
 done
 echo "e2e API did not start" >&2; docker logs eos-e2e-api | tail -20 >&2; exit 1

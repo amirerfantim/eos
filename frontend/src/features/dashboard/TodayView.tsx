@@ -2,7 +2,7 @@
 // button. Owns the create/edit sheet and per-habit completion bursts.
 
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, BarChart3, ChevronRight, CornerUpLeft, HardDriveDownload, Plus, RotateCcw } from 'lucide-react'
+import { Archive, BarChart3, ChevronRight, CornerUpLeft, HardDriveDownload, Plus, RotateCcw, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -18,6 +18,7 @@ import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
 import { StatsView } from '../stats/StatsView'
 import { BackupView } from '../backup/BackupView'
+import { AccountView } from '../auth/AccountView'
 import { HabitDetailView } from '../habits/HabitDetailView'
 import {
   useArchiveHabit,
@@ -45,6 +46,7 @@ export function TodayView() {
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const { preview, commit } = useSetCount(selectedDate)
   const reorder = useReorderHabits()
 
@@ -294,7 +296,7 @@ export function TodayView() {
           </Reorder.Group>
         )}
 
-        {/* quiet footer links: the archive (when non-empty) and backup */}
+        {/* quiet footer links: the archive (when non-empty), backup, account */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-1">
           <AnimatePresence>
             {archived.length > 0 && (
@@ -322,6 +324,15 @@ export function TodayView() {
           >
             <HardDriveDownload size={15} />
             <span>Backup</span>
+            <ChevronRight size={14} />
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setAccountOpen(true)}
+            className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+          >
+            <UserRound size={15} />
+            <span>Account</span>
             <ChevronRight size={14} />
           </motion.button>
         </div>
@@ -389,6 +400,7 @@ export function TodayView() {
 
       <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
       <BackupView open={backupOpen} onClose={() => setBackupOpen(false)} />
+      <AccountView open={accountOpen} onClose={() => setAccountOpen(false)} />
 
       <ArchivedView
         open={archiveOpen}
