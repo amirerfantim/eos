@@ -40,7 +40,10 @@ createRoot(document.getElementById('root')!).render(
       // Writes made offline (even before a reload) go out once we're back.
       // Not awaited: the provider holds the whole app until onSuccess settles,
       // and a write held for sign-in only settles *after* the user signs in.
+      // The saved copy shows at once; mark it old so every screen refreshes
+      // it from the server (it may have changed on another device).
       onSuccess={() => {
+        void queryClient.invalidateQueries()
         void queryClient.resumePausedMutations()
       }}
     >
