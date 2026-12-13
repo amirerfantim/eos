@@ -12,6 +12,8 @@ import { ProgressRing } from '../completions/ProgressRing'
 import { dayProgress } from '../dashboard/dayProgress'
 import { useHabits, useSetCount } from '../habits/queries'
 import { isSkipped } from '../habits/skip'
+import { Celebration } from '../milestones/Celebration'
+import { useCelebration } from '../milestones/useCelebration'
 
 export const QUICK_PARAM = 'quick'
 
@@ -21,6 +23,7 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
   const habits = data ?? []
   const notSaved = isWaitingForConnection({ data, fetchStatus })
   const { preview, commit } = useSetCount(today)
+  const celebration = useCelebration()
   const ordered = [...habits].sort((a, b) => a.order - b.order)
   const { counted, done, progress } = dayProgress(ordered, today)
 
@@ -29,6 +32,7 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
     if (next === h.count_today) return
     navigator.vibrate?.(8)
     preview(h.id, next)
+    celebration.check(h, next)
     commit.mutate({ habitId: h.id, date: today, count: next })
   }
 
@@ -65,6 +69,7 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
         <Maximize2 size={14} />
         Open full app
       </button>
+      <Celebration party={celebration.party} onClose={celebration.close} />
     </main>
   )
 }

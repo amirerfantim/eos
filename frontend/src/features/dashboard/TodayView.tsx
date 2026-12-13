@@ -22,6 +22,8 @@ import { ReviewView } from '../review/ReviewView'
 import { BackupView } from '../backup/BackupView'
 import { AccountView } from '../auth/AccountView'
 import { HabitDetailView } from '../habits/HabitDetailView'
+import { Celebration } from '../milestones/Celebration'
+import { useCelebration } from '../milestones/useCelebration'
 import {
   useArchiveHabit,
   useArchivedHabits,
@@ -60,6 +62,7 @@ export function TodayView() {
   const [editing, setEditing] = useState<Habit | null>(null)
   const [detail, setDetail] = useState<Habit | null>(null)
   const [bursts, setBursts] = useState<Record<string, number>>({})
+  const celebration = useCelebration()
 
   // Archive is instant (and reversible): the card leaves at once and a toast
   // offers Undo, which restores it *in its old slot* (a plain restore from the
@@ -179,6 +182,7 @@ export function TodayView() {
     if (habit.count_today < habit.target && count >= habit.target) {
       setBursts((b) => ({ ...b, [habit.id]: (b[habit.id] ?? 0) + 1 }))
     }
+    if (isToday) celebration.check(habit, count)
     commit.mutate({ habitId: habit.id, date: selectedDate, count: Math.min(habit.target, Math.max(0, count)) })
   }
 
@@ -422,6 +426,7 @@ export function TodayView() {
         {announce}
       </div>
 
+      <Celebration party={celebration.party} onClose={celebration.close} />
       <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
       <ReviewView open={reviewOpen} onClose={() => setReviewOpen(false)} />
       <BackupView open={backupOpen} onClose={() => setBackupOpen(false)} />

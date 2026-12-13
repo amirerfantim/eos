@@ -45,7 +45,7 @@ Apple-native pairing (guaranteed, avoids Inter/Space-Grotesk default):
 - **Progress ring**: fills + % counts up; center disc grows/brightens as the day completes.
 - **Entrance**: cards stagger up on load (`staggerChildren`).
 - **Ambient**: subtle drifting glow behind the app.
-- **Milestone**: streak number shimmers when it ticks up.
+- **Milestone** (7/30/100/365 days, 4/12/26/52 weeks): a small card with a medal and confetti, once. It never blocks the page and leaves by itself.
 - All motion disabled under `prefers-reduced-motion`.
 
 ## Shape / feel
