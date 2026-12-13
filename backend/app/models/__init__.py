@@ -41,6 +41,11 @@ class Habit(SQLModel, table=True):
     # Daily goals only: which weekdays are scheduled, as a Mon=bit0 … Sun=bit6
     # mask (127 = every day). Other days are rest days (see habits/stats.py).
     days: int = Field(default=127)
+    # Optional challenge (daily goals only): a stretch of days, inclusive, with
+    # a finish line. Both set or both NULL. Days after the end don't count until
+    # the user keeps the habit going or finishes it (see habits/service.py).
+    challenge_start: dt.date | None = Field(default=None)
+    challenge_end: dt.date | None = Field(default=None)
 
     # Deleting a habit removes its completion history and notes (cascade).
     completions: list["Completion"] = Relationship(

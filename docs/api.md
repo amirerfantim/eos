@@ -149,6 +149,15 @@ Every habit in a response carries `paused_today` (the reckoned day is inside a
 pause), `paused_until` (that pause's last day, or `null`) and `pauses` (every
 pause, oldest first: `[{ "start": "...", "end": "..." }]`).
 
+**Challenge** (daily goals only): send `"challenge_until": "YYYY-MM-DD"` with
+`POST /habits` or `PATCH /habits/{id}` to give the habit a finish line. It runs
+from today (a running one keeps its start) through that day; `null` ends it and
+the habit goes on. `400` if the day is before today or 366+ days away. Every
+habit carries `challenge`: `null` or `{ "start", "end", "met", "due" }` (days
+done / days that counted so far, as of the reckoned day). Once it is over,
+later days are treated as paused until the user keeps going (`null` — the days
+in between become a pause) or archives it (as of the day after the end).
+
 ### `GET /habits/archived`
 Archived habits, most recently archived first, with stats as of today.
 

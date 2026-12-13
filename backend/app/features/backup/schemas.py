@@ -49,6 +49,7 @@ class HabitBackup(BaseModel):
     notes: list[NoteIn] = Field(default_factory=list, max_length=50_000)
     # Added later in version 1: older files simply have no pauses.
     pauses: list[PauseIn] = Field(default_factory=list, max_length=5_000)
+    challenge: PauseIn | None = None  # its first and last day; added later too
 
     @field_validator("days")
     @classmethod

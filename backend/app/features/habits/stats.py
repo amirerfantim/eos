@@ -63,6 +63,25 @@ def is_paused(pauses: Sequence[Pause], day: dt.date) -> bool:
     return any(start <= day <= end for start, end in pauses)
 
 
+def challenge_tally(
+    counts: dict[dt.date, int],
+    start: dt.date,
+    until: dt.date,
+    target: int,
+    days: int = ALL_DAYS,
+    pauses: Sequence[Pause] = (),
+) -> tuple[int, int]:
+    """(days met, days due) of a daily goal over [start, until]."""
+    met = due = 0
+    day = start
+    while day <= until:
+        if is_scheduled(days, day) and not is_paused(pauses, day):
+            due += 1
+            met += counts.get(day, 0) >= target
+        day += dt.timedelta(days=1)
+    return met, due
+
+
 def compute_stats(
     counts: dict[dt.date, int],
     today: dt.date,

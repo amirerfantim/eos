@@ -86,7 +86,8 @@ async def week_review(
 ) -> WeekReview:
     """How one finished week went: day rates, each habit, streaks and notes."""
     app_settings = await settings_service.get_or_create(session)
-    latest = calc.monday(today_in(app_settings.timezone)) - WEEK
+    today = today_in(app_settings.timezone)
+    latest = calc.monday(today) - WEEK
     start = start or latest
     if start.weekday() != 0:
         raise HTTPException(
@@ -101,7 +102,7 @@ async def week_review(
 
     habits = await habits_service.list_habits(session)
     grouped = await habits_service.all_done_counts(session)
-    paused = await habits_service.all_pauses(session)
+    paused = await habits_service.all_pauses(session, today)
     data = {h.id: calc.HabitData.of(h, grouped, paused) for h in habits}
 
     settled = {
