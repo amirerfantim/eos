@@ -27,6 +27,7 @@ import { isWaitingForConnection, requireOnline } from '../../lib/offline'
 import { useDialogFocus } from '../../lib/a11y'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
+import { BadgeRow } from '../milestones/BadgeRow'
 import { NotesPanel } from '../notes/NotesPanel'
 import { useNotes } from '../notes/queries'
 import { useCompletions, useSetDayCount } from '../completions/queries'
@@ -188,6 +189,10 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
           <Stat icon={<CheckCircle2 size={16} style={{ color: habit.color }} />} label={weekly ? 'Weeks met' : 'Days met'} value={notSaved ? '–' : `${total}`} unit={notSaved ? '' : periodUnit(total)} />
           <Stat icon={<CalendarDays size={16} style={{ color: habit.color }} />} label="This month" value={notSaved ? '–' : `${thisMonth}`} unit={notSaved ? '' : periodUnit(thisMonth)} />
         </motion.div>
+
+        <div className="mt-3">
+          <BadgeRow habit={habit} />
+        </div>
 
         {/* start date — tap to fix an accidental early/late start */}
         <div className="mt-3">
