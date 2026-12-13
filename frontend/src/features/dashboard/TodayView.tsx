@@ -25,6 +25,7 @@ import {
   useArchivedHabits,
   useCreateHabit,
   useHabits,
+  usePauseHabit,
   useReorderHabits,
   useRestoreHabit,
   useSetCount,
@@ -43,6 +44,7 @@ export function TodayView() {
   const update = useUpdateHabit()
   const archive = useArchiveHabit()
   const restoreHabit = useRestoreHabit()
+  const pauseHabit = usePauseHabit()
   const { data: archived = [] } = useArchivedHabits()
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
@@ -293,6 +295,7 @@ export function TodayView() {
                   onEdit={openEdit}
                   onArchive={requestArchive}
                   onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
+                  onSkip={(h, skip) => requireOnline() && pauseHabit.mutate({ id: h.id, until: skip ? todayISO() : null })}
                   onOpenDetail={setDetail}
                   onReorderCommit={commitOrder}
                   onMove={moveHabit}

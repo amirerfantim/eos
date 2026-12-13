@@ -31,6 +31,7 @@ import { NotesPanel } from '../notes/NotesPanel'
 import { useNotes } from '../notes/queries'
 import { useCompletions, useSetDayCount } from '../completions/queries'
 import { formatGoal } from './constants'
+import { isSkipped } from './skip'
 import { usePauseHabit, useUpdateHabit } from './queries'
 
 interface Props {
@@ -307,6 +308,7 @@ function StartDateField({ habit, readOnly = false }: { habit: Habit; readOnly?: 
 }
 
 const PAUSE_CHOICES = [
+  { label: 'Just today', days: 1 },
   { label: '3 days', days: 3 },
   { label: '1 week', days: 7 },
   { label: '2 weeks', days: 14 },
@@ -323,6 +325,7 @@ function PauseField({ habit }: { habit: Habit }) {
   const today = todayISO()
   // The pause covering *today* (the detail can be opened from a past day).
   const current = habit.pauses.find((p) => p.start <= today && today <= p.end)
+  const skipped = !!current && isSkipped(habit, today)
   const [choosing, setChoosing] = useState(false)
   const pause = (until: string) => {
     if (!requireOnline()) return
@@ -354,10 +357,12 @@ function PauseField({ habit }: { habit: Habit }) {
         <span className="min-w-0 flex-1">
           {current ? (
             <>
-              <span className="block text-[0.72rem] text-muted">Paused</span>
-              <span className="nums block truncate text-sm font-semibold text-ink">until {fmtDay(current.end)}</span>
+              <span className="block text-[0.72rem] text-muted">{skipped ? 'Skipped' : 'Paused'}</span>
+              <span className="nums block truncate text-sm font-semibold text-ink">
+                {skipped ? 'just today' : `until ${fmtDay(current.end)}`}
+              </span>
               <span className="nums block text-[0.72rem] leading-snug text-muted">
-                {left === 1 ? 'Last day today' : `${left} days left`} · streak is safe
+                {skipped ? 'Back tomorrow' : left === 1 ? 'Last day today' : `${left} days left`} · streak is safe
               </span>
             </>
           ) : (
@@ -376,7 +381,7 @@ function PauseField({ habit }: { habit: Habit }) {
             style={accent}
           >
             <Play size={13} style={{ color: habit.color }} />
-            Resume
+            {skipped ? 'Unskip' : 'Resume'}
           </motion.button>
         ) : (
           <motion.button
@@ -402,7 +407,8 @@ function PauseField({ habit }: { habit: Habit }) {
           >
             <div className="pt-3 text-[0.72rem] text-muted">Pause for…</div>
             <div className="mt-2 flex flex-wrap gap-2">
-              {PAUSE_CHOICES.map((c) => (
+              {/* a weekly goal has no single day to skip */}
+              {PAUSE_CHOICES.filter((c) => c.days > 1 || habit.period === 'day').map((c) => (
                 <motion.button
                   key={c.days}
                   whileTap={{ scale: 0.95 }}

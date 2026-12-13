@@ -136,6 +136,7 @@ e.g. for a holiday. **Paused days are like rest days**: left out of day rates
 (rings, summary, statistics) and they neither extend nor break a streak
 (progress logged on them is kept, just not counted). For a weekly goal, a week
 touched by a pause is skipped unless its goal was met anyway (then it counts).
+The app's "Skip today" is simply a pause with `until` = today.
 Already paused → the current pause just gets the new end. `400` if `until` is
 before today, 365+ days away, or the habit is archived.
 Returns the habit (`HabitWithStats`).

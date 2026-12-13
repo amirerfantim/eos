@@ -49,7 +49,7 @@ export async function openDrawer(page: Page, name: string) {
   const x = box.x + box.width * 0.6
   await page.mouse.move(x, y)
   await page.mouse.down()
-  for (let i = 1; i <= 12; i++) await page.mouse.move(x - i * 18, y)
+  for (let i = 1; i <= 14; i++) await page.mouse.move(x - i * 18, y)
   await page.mouse.up()
   await expect(drawer(page, name).getByRole('button', { name: /Archive|Restore/ })).toBeInViewport()
 }

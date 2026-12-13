@@ -16,7 +16,7 @@ import {
 import { useCallback } from 'react'
 import { api } from '../../api/client'
 import type { DaySummary, Habit, HabitCreate, HabitUpdate } from '../../api/types'
-import { todayISO } from '../../lib/date'
+import { addDays, isoDate, parseISO, todayISO } from '../../lib/date'
 import { offlineKeys, offlineRetry, sendCount } from '../../lib/offline'
 
 export const habitKeys = {
@@ -126,6 +126,19 @@ export function useRestoreHabit() {
   })
 }
 
+/** `h` (as listed for `today`) after pausing until a day, or resuming (null) —
+ *  the same rule as the server's habits/service.py. */
+function withPause(h: Habit, today: string, until: string | null): Habit {
+  const others = h.pauses.filter((p) => !(p.start <= today && today <= p.end))
+  const current = h.pauses.find((p) => p.start <= today && today <= p.end)
+  const pauses = until
+    ? [...others, { start: current?.start ?? today, end: until }]
+    : current && current.start < today
+      ? [...others, { start: current.start, end: isoDate(addDays(parseISO(today), -1)) }]
+      : others
+  return { ...h, pauses, paused_today: until !== null, paused_until: until }
+}
+
 /** Pause / resume. Changes which days count, so the rings, heatmap and
  *  statistics refresh too. */
 export function usePauseHabit() {
@@ -133,6 +146,17 @@ export function usePauseHabit() {
   return useMutation({
     mutationFn: ({ id, until }: { id: string; until: string | null }) =>
       until ? api.pauseHabit(id, until) : api.resumeHabit(id),
+    // Optimistic on today's list, so the card and the ring answer the tap.
+    onMutate: async ({ id, until }) => {
+      await qc.cancelQueries({ queryKey: habitKeys.all })
+      const today = todayISO()
+      const prev = qc.getQueriesData<Habit[]>({ queryKey: habitKeys.on(today) })
+      qc.setQueryData<Habit[]>(habitKeys.on(today), (old) =>
+        old?.map((h) => (h.id === id ? withPause(h, today, until) : h)),
+      )
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => restore(qc, ctx?.prev),
     onSettled: () => {
       invalidateAfterSetChange(qc)
       qc.invalidateQueries({ queryKey: ['stats'] })
