@@ -2,7 +2,7 @@
 // button. Owns the create/edit sheet and per-habit completion bursts.
 
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Archive, BarChart3, ChevronRight, CornerUpLeft, HardDriveDownload, Plus, RotateCcw, UserRound } from 'lucide-react'
+import { Archive, BarChart3, CalendarCheck, ChevronRight, CornerUpLeft, HardDriveDownload, Plus, RotateCcw, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Habit, HabitCreate } from '../../api/types'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -17,6 +17,8 @@ import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
 import { StatsView } from '../stats/StatsView'
+import { ReviewCard } from '../review/ReviewCard'
+import { ReviewView } from '../review/ReviewView'
 import { BackupView } from '../backup/BackupView'
 import { AccountView } from '../auth/AccountView'
 import { HabitDetailView } from '../habits/HabitDetailView'
@@ -48,6 +50,7 @@ export function TodayView() {
   const { data: archived = [] } = useArchivedHabits()
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const { preview, commit } = useSetCount(selectedDate)
@@ -259,6 +262,7 @@ export function TodayView() {
 
       {/* list */}
       <main className="mt-6">
+        {isToday && habits && <ReviewCard habits={habits} today={selectedDate} onOpen={() => setReviewOpen(true)} />}
         {isLoading && <SkeletonList />}
         {isError && (
           <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted" style={{ borderColor: 'var(--line)' }}>
@@ -316,33 +320,42 @@ export function TodayView() {
                 exit={{ opacity: 0, y: 6 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setArchiveOpen(true)}
-                className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+                className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm text-muted transition-colors hover:bg-line/60"
               >
                 <Archive size={15} />
                 <span>
                   Archived <span className="nums">· {archived.length}</span>
                 </span>
-                <ChevronRight size={14} />
+                <ChevronRight size={14} className="max-[420px]:hidden" />
               </motion.button>
             )}
           </AnimatePresence>
           <motion.button
             whileTap={{ scale: 0.97 }}
+            onClick={() => setReviewOpen(true)}
+            className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+          >
+            <CalendarCheck size={15} />
+            <span>Week</span>
+            <ChevronRight size={14} className="max-[420px]:hidden" />
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
             onClick={() => setBackupOpen(true)}
-            className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+            className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm text-muted transition-colors hover:bg-line/60"
           >
             <HardDriveDownload size={15} />
             <span>Backup</span>
-            <ChevronRight size={14} />
+            <ChevronRight size={14} className="max-[420px]:hidden" />
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.97 }}
             onClick={() => setAccountOpen(true)}
-            className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-line/60"
+            className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm text-muted transition-colors hover:bg-line/60"
           >
             <UserRound size={15} />
             <span>Account</span>
-            <ChevronRight size={14} />
+            <ChevronRight size={14} className="max-[420px]:hidden" />
           </motion.button>
         </div>
       </main>
@@ -410,6 +423,7 @@ export function TodayView() {
       </div>
 
       <StatsView open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <ReviewView open={reviewOpen} onClose={() => setReviewOpen(false)} />
       <BackupView open={backupOpen} onClose={() => setBackupOpen(false)} />
       <AccountView open={accountOpen} onClose={() => setAccountOpen(false)} />
 

@@ -19,6 +19,8 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from app.models import Habit
+
 ONE_DAY = dt.timedelta(days=1)
 
 
@@ -45,6 +47,24 @@ class HabitData:
     counts: dict[dt.date, int] = field(default_factory=dict)
     days: int = 0b1111111  # scheduled weekdays (daily goals), Mon = bit 0
     pauses: list[tuple[dt.date, dt.date]] = field(default_factory=list)
+
+    @classmethod
+    def of(
+        cls,
+        habit: Habit,
+        counts: dict[str, dict[dt.date, int]],
+        pauses: dict[str, list[tuple[dt.date, dt.date]]],
+    ) -> "HabitData":
+        """From a habit row plus the per-habit counts and pauses."""
+        return cls(
+            start=habit.created_at.date(),
+            archived=habit.archived_at.date() if habit.archived_at else None,
+            target=habit.target,
+            period=habit.period,
+            counts=counts.get(habit.id, {}),
+            days=habit.days,
+            pauses=pauses.get(habit.id, []),
+        )
 
     def paused(self, day: dt.date) -> bool:
         return any(a <= day <= b for a, b in self.pauses)

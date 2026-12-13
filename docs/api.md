@@ -190,6 +190,26 @@ goes below it, after a blank line. Left out → plain overwrite.
 The habit's notes, newest day first (`from`/`to` optional).
 → `200` `[{ "date": "2026-12-09", "text": "rainy" }, ...]`
 
+## Weekly review
+
+### `GET /review/week?start=YYYY-MM-DD`
+One finished week (Mon–Sun). `start` is its Monday; default: the last finished
+week. `400` if it isn't a Monday or the week isn't over. Same math as `/stats`.
+```json
+{ "start": "2026-11-30", "end": "2026-12-06",
+  "earliest": "2026-10-05", "latest": "2026-11-30",
+  "rate": 0.82, "previous_rate": 0.74,
+  "days": [{ "date": "2026-11-30", "rate": 0.5 }],
+  "habits": [{ "id": "…", "name": "Run", "icon": "🏃", "color": "#f59e0b",
+               "target": 1, "period": "day", "unit": null,
+               "rate": 0.8, "met": 4, "due": 5, "streak": 2,
+               "days": [{ "date": "2026-11-30", "count": 1, "due": true }] }],
+  "notes": [{ "habit_id": "…", "date": "2026-12-01", "text": "hills" }] }
+```
+`met`/`due` are days for a daily goal, 1 or 0 out of 1 for a weekly goal.
+`rate` is `null` for a habit that was off all week. `streak` is as of that
+Sunday night.
+
 ## Statistics
 
 ### `GET /stats`

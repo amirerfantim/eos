@@ -512,7 +512,7 @@ export function HabitCard({
               <>
                 <Flame size={13} style={{ color: habit.color }} />
                 <span>
-                  {habit.current_streak} day{habit.current_streak === 1 ? '' : 's'}
+                  {habit.current_streak} {habit.period}{habit.current_streak === 1 ? '' : 's'}
                 </span>
                 {habit.best_streak > habit.current_streak && (
                   <span className="opacity-60">· best {habit.best_streak}</span>

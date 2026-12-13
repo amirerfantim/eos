@@ -30,6 +30,7 @@ from app.core.db import get_session
 from app.features.auth import limiter, security
 from app.features.auth import service as auth_service
 from app.features.habits import router as habits_router
+from app.features.review import router as review_router
 from app.features.stats import router as stats_router
 from app.main import app
 
@@ -107,6 +108,7 @@ def today(monkeypatch) -> dt.date:
     """Pin the server's notion of 'today' to TODAY."""
     monkeypatch.setattr(habits_router, "today_in", lambda _tz: TODAY)
     monkeypatch.setattr(stats_router, "today_in", lambda _tz: TODAY)
+    monkeypatch.setattr(review_router, "today_in", lambda _tz: TODAY)
     return TODAY
 
 
