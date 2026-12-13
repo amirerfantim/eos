@@ -58,8 +58,12 @@ test('a past day has its own mood', async ({ page, ctx }) => {
 test('works offline, survives a reload, and is sent later', async ({ page, ctx, context }) => {
   await createHabit(ctx, { name: 'Read' })
   await page.goto('/')
+  // The service worker must control the page, or an offline reload can't open it.
+  const ready = () => page.evaluate(async () => void (await navigator.serviceWorker.ready))
+  await ready()
+  await page.reload()
+  await ready()
   await expect(card(page, 'Read')).toBeVisible()
-  await page.waitForFunction(() => navigator.serviceWorker?.controller || navigator.serviceWorker?.ready)
   await context.setOffline(true)
   await face(page, 'Okay').click()
   await pressed(page, 'Okay', true)

@@ -4,6 +4,7 @@
 
 import type { HabitMood } from '../../api/types'
 import { parseISO } from '../../lib/date'
+import { isWaitingForConnection } from '../../lib/offline'
 import { FACES, average, lastDays, splitInsights } from './moods'
 import { useMoodInsights, useMoods } from './queries'
 
@@ -12,9 +13,17 @@ const at = (mood: number) => `${((mood - 1) / 4) * 100}%`
 const fmt = (iso: string) => parseISO(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
 export function MoodPanel({ today }: { today: string }) {
-  const { data: moods } = useMoods()
+  const query = useMoods()
+  const moods = query.data
   const { data: insights } = useMoodInsights()
-  if (!moods) return <p className="text-[0.8rem] text-muted">Your moods load when you’re back online.</p>
+  if (!moods) {
+    if (query.isLoading) return <div className="h-24 animate-pulse rounded-xl" style={{ background: 'var(--surface)' }} />
+    return (
+      <p className="text-[0.8rem] text-muted">
+        {isWaitingForConnection(query) ? 'You’re offline. Your moods load when you’re back online.' : 'Couldn’t load your moods.'}
+      </p>
+    )
+  }
 
   const days = lastDays(moods, today, SPAN)
   const mean = average(days)

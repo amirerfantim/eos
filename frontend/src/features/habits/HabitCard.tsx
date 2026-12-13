@@ -96,10 +96,12 @@ export function HabitCard({
   // Off today: a quiet card. Only the icon fades and the name greys — fading
   // the whole card would take its text below readable contrast.
   const off = (restDay || paused) && !over
-  const skipped = paused && isSkipped(habit, selectedDate)
+  // (Not once a challenge is over: the server lists the days since as a pause,
+  // which nobody can undo — the day after the end it'd look like a skip.)
+  const skipped = paused && !over && isSkipped(habit, selectedDate)
   // A fourth drawer action, on today's card only.
   const isToday = selectedDate === todayISO()
-  const skipAction = !isToday ? null : skipped ? 'undo' : canSkip(habit, selectedDate) ? 'skip' : null
+  const skipAction = !isToday || over ? null : skipped ? 'undo' : canSkip(habit, selectedDate) ? 'skip' : null
   const drawerW = ACTION_W * (skipAction ? 4 : 3)
   const openX = -drawerW
 

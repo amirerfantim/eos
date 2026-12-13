@@ -1,7 +1,7 @@
 // Challenges: a habit with a finish line. Set one up in the form, see the days
 // left, and choose what happens when it's over.
 import { createHabit, day, listArchived, listHabits } from './api'
-import { card, expect, expectNoHorizontalScroll, ring, scan, test } from './fixtures'
+import { card, drawer, expect, expectNoHorizontalScroll, openDrawer, ring, scan, test } from './fixtures'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 const form = (page: Page, name: 'New habit' | 'Edit habit') => page.getByRole('dialog', { name })
@@ -125,6 +125,14 @@ test('over: "Finish" archives it with its result, Undo asks again', async ({ pag
   await page.getByRole('dialog', { name: /Archived/ }).getByText('No sugar').click()
   await expect(panel).toContainText('Challenge over')
   await expect(panel.getByRole('button')).toHaveCount(0)
+})
+
+test('over since yesterday: nothing to skip or unskip', async ({ page, ctx }) => {
+  await past(ctx, 'No sugar', -5, -1, [-5, -4, -3, -2, -1])
+  await page.goto('/')
+  await expect(card(page, 'No sugar')).toContainText('challenge over · 5 of 5 days')
+  await openDrawer(page, 'No sugar')
+  await expect(drawer(page, 'No sugar').getByRole('button', { name: /skip/i })).toHaveCount(0)
 })
 
 test('quick check-in leaves a finished challenge out', async ({ page, ctx }) => {
