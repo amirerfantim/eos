@@ -1,7 +1,7 @@
 // Offline: the app opens from cache, check-ins and notes made offline wait in
 // a saved queue (even across a reload) and sync when back online; online-only
 // actions are refused with a clear message.
-import { createHabit, day, getNotes, listHabits } from './api'
+import { createHabit, day, getNotes, listHabits, setNote } from './api'
 import { card, expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
 
@@ -66,6 +66,32 @@ test('a note and a count written offline both sync, in order', async ({ page, ct
   await context.setOffline(false)
   await expect.poll(async () => (await listHabits(ctx))[0]?.count_today).toBe(3)
   await expect.poll(() => getNotes(ctx, id)).toEqual([{ date: day(0), text: 'on the train' }])
+})
+
+test('a note written offline never overwrites one this device had not loaded', async ({ page, ctx, context }) => {
+  const id = await createHabit(ctx, { name: 'Run', startedOn: day(-3) })
+  await setNote(ctx, id, day(0), 'from my laptop')
+  await loadAndCache(page)
+  await context.setOffline(true)
+  await card(page, 'Run').getByRole('button', { name: 'Run details' }).click()
+  const notes = page.getByRole('region', { name: 'Notes' })
+  await notes.getByRole('button', { name: 'Add note' }).click()
+  await expect(notes.getByText('this one is added below it')).toBeVisible()
+  await notes.getByRole('textbox', { name: 'Note text' }).fill('on the train')
+  await notes.getByRole('button', { name: 'Save' }).click()
+  // Edit it again, still offline, and reload: both writes wait in the queue.
+  await notes.getByRole('button', { name: /on the train/ }).click()
+  await notes.getByRole('textbox', { name: 'Note text' }).fill('on the train, 5 km')
+  await notes.getByRole('button', { name: 'Save' }).click()
+  await expect(banner(page)).toContainText('2 waiting')
+  await page.waitForTimeout(1200) // let the cache save (throttled)
+  await page.reload()
+  await expect(banner(page)).toContainText('2 waiting')
+
+  await context.setOffline(false)
+  await expect.poll(() => getNotes(ctx, id)).toEqual([{ date: day(0), text: 'from my laptop\n\non the train, 5 km' }])
+  await card(page, 'Run').getByRole('button', { name: 'Run details' }).click()
+  await expect(notes.getByRole('button', { name: /from my laptop/ })).toContainText('on the train, 5 km')
 })
 
 test('a stray "online" event while still offline sends nothing', async ({ page, ctx, context }) => {

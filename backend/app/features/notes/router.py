@@ -11,7 +11,9 @@ from app.features.notes import service
 
 router = APIRouter(prefix="/habits/{habit_id}/notes", tags=["notes"])
 
-MAX_LEN = 500
+# The app's own editor stops at 500; two notes merged into one (see
+# service.merge) can be longer and must still be editable.
+MAX_LEN = 4000
 
 
 class NoteRead(BaseModel):
@@ -20,9 +22,14 @@ class NoteRead(BaseModel):
 
 
 class NoteWrite(BaseModel):
-    """The note's text; empty (after trimming) deletes the day's note."""
+    """The note's text; empty (after trimming) deletes the day's note.
+
+    `replaces`: the note the writer saw for that day, "" for none. If another
+    one is stored by now, both are kept. Left out → plain overwrite.
+    """
 
     text: str = Field(max_length=MAX_LEN)
+    replaces: str | None = None
 
 
 async def _ensure_habit(session: SessionDep, habit_id: str) -> None:
@@ -53,7 +60,9 @@ async def set_note(
 ) -> NoteRead | Response:
     """Set the note for `day`; empty text deletes it (→ 204). Idempotent."""
     await _ensure_habit(session, habit_id)
-    note = await service.set_note(session, habit_id, day, payload.text)
+    note = await service.set_note(
+        session, habit_id, day, payload.text, payload.replaces
+    )
     if note is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     return NoteRead(date=note.date, text=note.text)

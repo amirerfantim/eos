@@ -143,11 +143,12 @@ export const api = {
     return request<DayNote[]>(`/habits/${habitId}/notes${qs ? `?${qs}` : ''}`)
   },
 
-  /** Set a day's note; empty text deletes it. */
-  setNote: (habitId: string, date: string, text: string) =>
+  /** Set a day's note; empty text deletes it. `replaces`: the note seen while
+   *  writing — if the server has another one, it keeps both. */
+  setNote: (habitId: string, date: string, text: string, replaces?: string) =>
     request<DayNote | void>(`/habits/${habitId}/notes/${date}`, {
       method: 'PUT',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, replaces }),
     }),
 
   /** Download a backup file (JSON or CSV) as a Blob + the server's filename. */

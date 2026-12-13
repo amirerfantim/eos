@@ -19,7 +19,8 @@ class DayCountIn(BaseModel):
 
 class NoteIn(BaseModel):
     date: dt.date
-    text: str = Field(min_length=1, max_length=500)
+    # Roomy: merged notes can pass the editor's limit (see notes/service.py).
+    text: str = Field(min_length=1, max_length=20_000)
 
 
 class PauseIn(BaseModel):

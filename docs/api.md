@@ -175,9 +175,15 @@ Kept separately from completions: clearing a day's count never loses its note,
 and a note can sit on a day with no progress. Deleted with the habit.
 
 ### `PUT /habits/{id}/notes/{date}`
-`{ "text": "5 km, felt easy" }` (max 500 chars, trimmed). → `200`
+`{ "text": "5 km, felt easy", "replaces": "" }` (max 4000 chars, trimmed; the
+app's editor stops at 500). → `200`
 `{ "date": "2026-12-08", "text": "5 km, felt easy" }`. Empty text deletes the
 day's note → `204`. Idempotent. `404` if the habit is missing.
+
+`replaces` (optional) is the note the writer saw for that day, `""` for none.
+If a different note is stored by now (the write was made offline, or another
+device was faster), nothing is lost: the stored note is kept and the new text
+goes below it, after a blank line. Left out → plain overwrite.
 
 ### `GET /habits/{id}/notes?from=YYYY-MM-DD&to=YYYY-MM-DD`
 The habit's notes, newest day first (`from`/`to` optional).
