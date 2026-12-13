@@ -11,6 +11,7 @@ import { isWaitingForConnection } from '../../lib/offline'
 import { ProgressRing } from '../completions/ProgressRing'
 import { dayProgress } from '../dashboard/dayProgress'
 import { useHabits, useSetCount } from '../habits/queries'
+import { isSkipped } from '../habits/skip'
 
 export const QUICK_PARAM = 'quick'
 
@@ -122,7 +123,7 @@ function Tile({ habit: h, onSet }: { habit: Habit; onSet: (count: number) => voi
           <span className="nums flex min-w-0 items-center gap-1 truncate text-[0.78rem] text-muted">
             {h.paused_today ? (
               <>
-                <PauseCircle size={12} /> paused
+                <PauseCircle size={12} /> {isSkipped(h, todayISO()) ? 'skipped' : 'paused'}
               </>
             ) : !h.scheduled_today ? (
               <>

@@ -11,13 +11,14 @@
 // native, no-JS-in-the-way scrolling.
 
 import { Reorder, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion'
-import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, PauseCircle, Pencil, Plus, RotateCcw, Sparkles } from 'lucide-react'
+import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, PauseCircle, Pencil, Plus, RotateCcw, SkipForward, Sparkles } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { Habit } from '../../api/types'
-import { dateOnly, parseISO } from '../../lib/date'
+import { dateOnly, parseISO, todayISO } from '../../lib/date'
 import { reorderItem } from '../../lib/motion'
 import { HabitCheck } from './HabitCheck'
 import { LiquidProgress } from './LiquidProgress'
+import { canSkip, isSkipped } from './skip'
 
 interface Props {
   habit: Habit
@@ -33,6 +34,8 @@ interface Props {
   onArchive: (habit: Habit) => void
   /** Un-archive (only shown on a day before the habit was archived). */
   onRestore: (habit: Habit) => void
+  /** Take today off (true), or undo that (false). Only offered on today. */
+  onSkip: (habit: Habit, skip: boolean) => void
   onOpenDetail: (habit: Habit) => void
   /** Persist the current order once a drag settles. */
   onReorderCommit: () => void
@@ -45,10 +48,8 @@ interface Props {
 const LONG_PRESS_MS = 220
 const MOVE_CANCEL_PX = 10
 
-// Swipe drawer geometry. Three actions, each ~58px wide.
+// Swipe drawer geometry: three or four actions, each ~58px wide.
 const ACTION_W = 58
-const DRAWER_W = ACTION_W * 3
-const OPEN_X = -DRAWER_W
 const snap = { type: 'spring', stiffness: 520, damping: 42 } as const
 
 export function HabitCard({
@@ -60,6 +61,7 @@ export function HabitCard({
   onEdit,
   onArchive,
   onRestore,
+  onSkip,
   onOpenDetail,
   onReorderCommit,
   onMove,
@@ -80,6 +82,16 @@ export function HabitCard({
   // Inside a pause (holiday, sick week): like a rest day, it doesn't count.
   const paused = habit.paused_today && !notStarted && !locked
 
+  // Off today: a quiet card. Only the icon fades and the name greys — fading
+  // the whole card would take its text below readable contrast.
+  const off = restDay || paused
+  const skipped = paused && isSkipped(habit, selectedDate)
+  // A fourth drawer action, on today's card only.
+  const isToday = selectedDate === todayISO()
+  const skipAction = !isToday ? null : skipped ? 'undo' : canSkip(habit, selectedDate) ? 'skip' : null
+  const drawerW = ACTION_W * (skipAction ? 4 : 3)
+  const openX = -drawerW
+
   // Running count during an interaction (a tap, or a long-press auto-repeat).
   // Re-synced to the live value at the start of each gesture; ticks advance it
   // locally so a rapid hold counts up correctly without waiting on the server.
@@ -99,23 +111,23 @@ export function HabitCard({
   // so a reorder re-render can't leave the box-shadow motion value stuck on.
   const [dragging, setDragging] = useState(false)
 
-  // Swipe-to-reveal drawer. `x` is the gesture offset (0 closed → OPEN_X open).
+  // Swipe-to-reveal drawer. `x` is the gesture offset (0 closed → openX open).
   // The card surface stays put (so its icon/name never clip); instead the drawer
   // slides in from the right edge, derived from `x`.
   const x = useMotionValue(0)
-  const drawerX = useTransform(x, (v) => Math.min(DRAWER_W, Math.max(0, DRAWER_W + v)))
+  const drawerX = useTransform(x, (v) => Math.min(drawerW, Math.max(0, drawerW + v)))
   // Drawer edge shadow scales with how far it's open — none when closed, so it
   // never smudges the card's right edge (very visible in light theme).
   const drawerShadow = useTransform(x, (v) => {
-    const a = Math.min(1, Math.max(0, v / OPEN_X)) * 0.45
+    const a = Math.min(1, Math.max(0, v / openX)) * 0.45
     return `-10px 0 24px -10px rgba(var(--drawer-shadow-rgb), ${a.toFixed(3)})`
   })
   const [open, setOpen] = useState(false)
   const openDrawer = useCallback(() => {
     setOpen(true)
-    animate(x, OPEN_X, snap)
+    animate(x, openX, snap)
     navigator.vibrate?.(8)
-  }, [x])
+  }, [x, openX])
   const closeDrawer = useCallback(() => {
     setOpen(false)
     animate(x, 0, snap)
@@ -158,21 +170,21 @@ export function HabitCard({
       // Drive the foreground, resisting past the open/closed limits (rubber-band).
       let nx = swipeBase.current + dx
       if (nx > 0) nx *= 0.2
-      else if (nx < OPEN_X) nx = OPEN_X + (nx - OPEN_X) * 0.2
+      else if (nx < openX) nx = openX + (nx - openX) * 0.2
       x.set(nx)
     },
-    [x],
+    [x, openX],
   )
 
   const endGesture = useCallback(() => {
     if (swiping.current) {
       swiping.current = false
       lastDragEnd.current = Date.now()
-      if (x.get() < OPEN_X * 0.4) openDrawer()
+      if (x.get() < openX * 0.4) openDrawer()
       else closeDrawer()
     }
     pressStart.current = null // origin no longer needed once the gesture ends
-  }, [x, openDrawer, closeDrawer])
+  }, [x, openX, openDrawer, closeDrawer])
 
   // The drag handle: the only place a long-press lifts the card for reorder.
   // Its touch-action is 'none' from render (not toggled at runtime), so the
@@ -283,7 +295,7 @@ export function HabitCard({
       <motion.div
         className="absolute inset-y-0 right-0 z-20 flex items-stretch rounded-r-[20px]"
         style={{
-          width: DRAWER_W,
+          width: drawerW,
           x: drawerX,
           background: 'var(--surface-2)',
           boxShadow: drawerShadow,
@@ -311,6 +323,19 @@ export function HabitCard({
             onEdit(habit)
           }}
         />
+        {skipAction && (
+          <Action
+            icon={skipAction === 'skip' ? <SkipForward size={18} /> : <RotateCcw size={18} />}
+            label={skipAction === 'skip' ? 'Skip' : 'Unskip'}
+            tint="#34d399"
+            open={open}
+            index={2}
+            onClick={() => {
+              closeDrawer()
+              onSkip(habit, skipAction === 'skip')
+            }}
+          />
+        )}
         {habit.archived_at ? (
           // Seen on a day before it was archived — offer to bring it back.
           <Action
@@ -330,7 +355,7 @@ export function HabitCard({
             label="Archive"
             tint="#f59e0b"
             open={open}
-            index={2}
+            index={skipAction ? 3 : 2}
             onClick={() => onArchive(habit)}
           />
         )}
@@ -351,7 +376,7 @@ export function HabitCard({
           // from the dedicated grip handle, never from the card body.
           touchAction: 'pan-y',
         }}
-        animate={{ opacity: notStarted ? 0.62 : restDay || paused ? 0.72 : 1 }}
+        animate={{ opacity: notStarted ? 0.62 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
         // A tap anywhere on the card is a touch/mouse shortcut. It is not a
@@ -434,7 +459,7 @@ export function HabitCard({
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${habit.color} 32%, transparent)`,
             }}
           >
-            {habit.icon}
+            <span className={`transition-opacity ${off ? 'opacity-50' : ''}`}>{habit.icon}</span>
           </button>
         </div>
 
@@ -443,12 +468,17 @@ export function HabitCard({
           className="relative z-10 min-w-0 flex-1"
           style={counted ? { textShadow: 'var(--text-halo)' } : undefined}
         >
-          <div className="truncate font-semibold tracking-tight">{habit.name}</div>
+          <div className={`truncate font-semibold tracking-tight ${off ? 'text-muted' : ''}`}>{habit.name}</div>
           <div className="nums mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[0.78rem] text-muted [&>svg]:flex-none">
             {locked ? (
               <>
                 <Archive size={13} />
                 <span className="truncate">archived</span>
+              </>
+            ) : skipped ? (
+              <>
+                <SkipForward size={13} />
+                <span className="truncate">skipped</span>
               </>
             ) : paused ? (
               <>
