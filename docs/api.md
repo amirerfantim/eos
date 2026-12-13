@@ -199,6 +199,24 @@ goes below it, after a blank line. Left out → plain overwrite.
 The habit's notes, newest day first (`from`/`to` optional).
 → `200` `[{ "date": "2026-12-09", "text": "rainy" }, ...]`
 
+## Mood (one face per day)
+
+### `GET /mood`
+Every day with a mood, oldest first: `[{ "date": "2026-12-13", "mood": 4 }]`
+(1 = awful … 5 = great).
+
+### `PUT /mood/{date}`
+`{ "mood": 1-5 }`, or `null` to clear the day. Idempotent → `204`. `400` for a
+day that hasn't happened yet.
+
+### `GET /mood/insights`
+Average mood on days each habit was done and on days it was due but not done,
+over finished days, biggest lift first:
+`{ "days": 20, "needed": 14, "habits": [{ "id", "name", "icon", "color",
+"done": 4.2, "not_done": 3.1, "done_days": 12, "not_done_days": 8 }] }`.
+`habits` stays empty below `needed` days; a habit is left out with fewer than 5
+days on either side. It shows what goes together, not what causes what.
+
 ## Weekly review
 
 ### `GET /review/week?start=YYYY-MM-DD`

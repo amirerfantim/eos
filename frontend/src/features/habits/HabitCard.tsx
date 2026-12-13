@@ -96,10 +96,12 @@ export function HabitCard({
   // Off today: a quiet card. Only the icon fades and the name greys — fading
   // the whole card would take its text below readable contrast.
   const off = (restDay || paused) && !over
-  const skipped = paused && isSkipped(habit, selectedDate)
+  // (Not once a challenge is over: the server lists the days since as a pause,
+  // which nobody can undo — the day after the end it'd look like a skip.)
+  const skipped = paused && !over && isSkipped(habit, selectedDate)
   // A fourth drawer action, on today's card only.
   const isToday = selectedDate === todayISO()
-  const skipAction = !isToday ? null : skipped ? 'undo' : canSkip(habit, selectedDate) ? 'skip' : null
+  const skipAction = !isToday || over ? null : skipped ? 'undo' : canSkip(habit, selectedDate) ? 'skip' : null
   const drawerW = ACTION_W * (skipAction ? 4 : 3)
   const openX = -drawerW
 
@@ -515,7 +517,7 @@ export function HabitCard({
                 <span className="truncate">rest day</span>
                 {habit.current_streak > 0 && (
                   // the streak is safe on a rest day — show it's still alive
-                  <span className="flex flex-none items-center gap-0.5 opacity-80">
+                  <span className="flex flex-none items-center gap-0.5">
                     · <Flame size={12} style={{ color: habit.color }} />
                     {habit.current_streak}
                   </span>
@@ -555,7 +557,7 @@ export function HabitCard({
                 {left ? (
                   <span className="truncate">· {left}</span>
                 ) : (
-                  habit.best_streak > habit.current_streak && <span className="opacity-60">· best {habit.best_streak}</span>
+                  habit.best_streak > habit.current_streak && <span>· best {habit.best_streak}</span>
                 )}
               </>
             ) : left ? (

@@ -15,6 +15,7 @@ import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presenc
 import { useScrollLock } from '../../lib/scrollLock'
 import { useDialogFocus } from '../../lib/a11y'
 import { isWaitingForConnection } from '../../lib/offline'
+import { MoodPanel } from '../mood/MoodPanel'
 import { RateBars, YearMonths, type BarDatum } from './charts'
 import { pct } from './format'
 import { useStats } from './queries'
@@ -120,6 +121,11 @@ function Body({ data }: { data: StatsOverview }) {
         <RateCard key={`rate-${selected}`} series={series} color={color} today={data.today} name={habit?.name ?? 'All habits'} />
         <WeekdayCard key={`wd-${selected}`} series={series} habit={habit} color={color} />
         {habit ? <HabitRecords habit={habit} /> : <RecordsList habits={data.habits} onSelect={setSelected} />}
+        {!habit && (
+          <Card title="Mood" subtitle="Last 30 days">
+            <MoodPanel today={data.today} />
+          </Card>
+        )}
         {!habit && (
           <Card title="Year at a glance" subtitle="All habits · each day’s completion rate">
             <YearMonths days={data.year} color="var(--accent)" />

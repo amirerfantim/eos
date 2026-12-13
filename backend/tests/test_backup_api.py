@@ -45,7 +45,13 @@ async def test_round_trip(client, make_habit):
         await client.delete(f"/habits/{h['id']}")
     r = await client.post("/backup/import", json=before)
     assert r.status_code == 200
-    assert r.json() == {"imported": 3, "skipped": [], "completions": 5, "notes": 2}
+    assert r.json() == {
+        "imported": 3,
+        "skipped": [],
+        "completions": 5,
+        "notes": 2,
+        "moods": 0,
+    }
 
     after = (await client.get("/backup/export")).json()
     assert _strip(after) == _strip(before)

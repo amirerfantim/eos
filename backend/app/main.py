@@ -17,6 +17,7 @@ from app.features.auth.router import router as auth_router
 from app.features.backup.router import router as backup_router
 from app.features.completions.router import router as completions_router
 from app.features.habits.router import router as habits_router
+from app.features.mood.router import router as mood_router
 from app.features.notes.router import router as notes_router
 from app.features.review.router import router as review_router
 from app.features.settings.router import router as settings_router
@@ -63,6 +64,7 @@ for router in (
     habits_router,
     completions_router,
     notes_router,
+    mood_router,
     settings_router,
     stats_router,
     review_router,

@@ -23,6 +23,7 @@ import { BackupView } from '../backup/BackupView'
 import { AccountView } from '../auth/AccountView'
 import { HabitDetailView } from '../habits/HabitDetailView'
 import { Celebration } from '../milestones/Celebration'
+import { MoodRow } from '../mood/MoodRow'
 import { useCelebration } from '../milestones/useCelebration'
 import {
   useArchiveHabit,
@@ -269,6 +270,7 @@ export function TodayView() {
       {/* list */}
       <main className="mt-6">
         {isToday && habits && <ReviewCard habits={habits} today={selectedDate} onOpen={() => setReviewOpen(true)} />}
+        {total > 0 && <MoodRow key={selectedDate} date={selectedDate} isToday={isToday} />}
         {isLoading && <SkeletonList />}
         {isError && (
           <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted" style={{ borderColor: 'var(--line)' }}>

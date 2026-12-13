@@ -30,6 +30,7 @@ from app.core.db import get_session
 from app.features.auth import limiter, security
 from app.features.auth import service as auth_service
 from app.features.habits import router as habits_router
+from app.features.mood import router as mood_router
 from app.features.review import router as review_router
 from app.features.stats import router as stats_router
 from app.main import app
@@ -91,7 +92,7 @@ async def engine(pg_schema):
         await conn.execute(
             text(
                 "TRUNCATE habit, completion, daynote, settings,"
-                " habit_pause, auth_session, app_user CASCADE"
+                " habit_pause, day_mood, auth_session, app_user CASCADE"
             )
         )
     yield eng
@@ -109,6 +110,7 @@ def today(monkeypatch) -> dt.date:
     monkeypatch.setattr(habits_router, "today_in", lambda _tz: TODAY)
     monkeypatch.setattr(stats_router, "today_in", lambda _tz: TODAY)
     monkeypatch.setattr(review_router, "today_in", lambda _tz: TODAY)
+    monkeypatch.setattr(mood_router, "today_in", lambda _tz: TODAY)
     return TODAY
 
 

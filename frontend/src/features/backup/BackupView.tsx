@@ -39,6 +39,7 @@ interface Preview {
   habits: number
   days: number
   notes: number
+  moods: number
 }
 
 function save(blob: Blob, name: string) {
@@ -83,7 +84,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
     setPreview(null)
     if (!file) return
     try {
-      const data = JSON.parse(await file.text()) as { format?: string; habits?: unknown }
+      const data = JSON.parse(await file.text()) as { format?: string; habits?: unknown; moods?: unknown[] }
       if (data?.format !== 'eos-backup' || !Array.isArray(data.habits)) throw new Error('format')
       const habits = data.habits as { completions?: unknown[]; notes?: unknown[] }[]
       setPreview({
@@ -92,6 +93,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
         habits: habits.length,
         days: habits.reduce((n, h) => n + (h.completions?.length ?? 0), 0),
         notes: habits.reduce((n, h) => n + (h.notes?.length ?? 0), 0),
+        moods: data.moods?.length ?? 0,
       })
     } catch {
       setError('That file isn’t an Eos backup (a .json file made by “Download backup”).')
@@ -145,7 +147,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
           </button>
           <div className="min-w-0 flex-1">
             <div className="font-display text-xl tracking-tight">Backup</div>
-            <div className="text-[0.75rem] text-muted">Your habits, every day’s progress, and your notes.</div>
+            <div className="text-[0.75rem] text-muted">Your habits, every day’s progress, notes and moods.</div>
           </div>
         </div>
 
@@ -197,6 +199,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
                 <div className="nums mt-1 text-[0.78rem] text-muted">
                   {preview.habits} {preview.habits === 1 ? 'habit' : 'habits'} · {preview.days} days of progress · {preview.notes}{' '}
                   {preview.notes === 1 ? 'note' : 'notes'}
+                  {preview.moods > 0 && ` · ${preview.moods} ${preview.moods === 1 ? 'mood' : 'moods'}`}
                 </div>
                 <div className="mt-3 flex justify-end gap-2">
                   <button onClick={() => setPreview(null)} className="rounded-full px-3.5 py-1.5 text-xs font-medium text-muted hover:bg-line/60">
@@ -221,7 +224,8 @@ function Sheet({ onClose }: { onClose: () => void }) {
             <Check size={18} className="mt-0.5 flex-none" style={{ color: '#34d399' }} />
             <div className="text-ink">
               Imported {result.imported} {result.imported === 1 ? 'habit' : 'habits'} ({result.completions} days, {result.notes}{' '}
-              {result.notes === 1 ? 'note' : 'notes'}).
+              {result.notes === 1 ? 'note' : 'notes'}
+              {result.moods > 0 && `, ${result.moods} ${result.moods === 1 ? 'mood' : 'moods'}`}).
               {result.skipped.length > 0 && (
                 <div className="mt-1 text-muted">Already here, skipped: {result.skipped.join(', ')}.</div>
               )}

@@ -6,12 +6,14 @@ import type {
   AppSettings,
   Account,
   DayCount,
+  DayMood,
   DayNote,
   DaySummary,
   Habit,
   HabitCreate,
   HabitUpdate,
   ImportResult,
+  MoodInsights,
   StatsOverview,
   WeekReview,
 } from './types'
@@ -151,6 +153,16 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ text, replaces }),
     }),
+
+  /** Every day with a mood, oldest first. */
+  listMoods: () => request<DayMood[]>('/mood'),
+
+  /** Set a day's mood (1–5); null clears it. */
+  setMood: (date: string, mood: number | null) =>
+    request<void>(`/mood/${date}`, { method: 'PUT', body: JSON.stringify({ mood }) }),
+
+  /** Average mood with and without each habit. */
+  getMoodInsights: () => request<MoodInsights>('/mood/insights'),
 
   /** Download a backup file (JSON or CSV) as a Blob + the server's filename. */
   downloadBackup: async (kind: 'json' | 'csv') => {
