@@ -59,6 +59,9 @@ async def export_backup(session: AsyncSession) -> Backup:
                 completions=counts[h.id],
                 notes=notes[h.id],
                 pauses=pauses[h.id],
+                challenge={"start": h.challenge_start, "end": h.challenge_end}
+                if h.challenge_start and h.challenge_end
+                else None,
             )
             for h in habits
         ],
@@ -113,6 +116,7 @@ async def import_backup(session: AsyncSession, backup: Backup) -> ImportResult:
                 skipped.append(hb.name)
                 continue
             existing.add((hb.name, hb.started_on))
+            challenge = hb.challenge if hb.period == "day" else None
             habit = Habit(
                 name=hb.name,
                 icon=hb.icon,
@@ -126,6 +130,8 @@ async def import_backup(session: AsyncSession, backup: Backup) -> ImportResult:
                 order=next_order,
                 created_at=_midnight(hb.started_on),
                 archived_at=_midnight(hb.archived_on) if hb.archived_on else None,
+                challenge_start=challenge.start if challenge else None,
+                challenge_end=challenge.end if challenge else None,
             )
             next_order += 1
             session.add(habit)

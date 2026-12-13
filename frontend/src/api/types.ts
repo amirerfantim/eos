@@ -13,6 +13,14 @@ export interface Pause {
   end: string
 }
 
+/** A stretch of days with a finish line, tallied as of the listed day. */
+export interface Challenge {
+  start: string
+  end: string // inclusive
+  met: number // days done so far
+  due: number // days that counted so far
+}
+
 export type GoalPeriod = 'day' | 'week'
 
 export interface Habit {
@@ -42,6 +50,8 @@ export interface Habit {
   count_today: number // progress within the current period
   current_streak: number
   best_streak: number
+  /** absent in lists saved by an older version of the app */
+  challenge?: Challenge | null
 }
 
 export interface HabitCreate {
@@ -52,6 +62,8 @@ export interface HabitCreate {
   period: GoalPeriod
   unit: string | null
   days?: number[]
+  /** Last day of a challenge from today; null ends it; absent = no change. */
+  challenge_until?: string | null
 }
 
 export interface HabitUpdate {
@@ -65,6 +77,8 @@ export interface HabitUpdate {
   days?: number[]
   /** Moves the habit's start date ('YYYY-MM-DD'); maps onto `created_at`. */
   started_on?: string
+  /** The challenge's last day; null ends it and the habit goes on. */
+  challenge_until?: string | null
 }
 
 export interface AppSettings {

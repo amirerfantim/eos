@@ -186,6 +186,8 @@ export function TodayView() {
     commit.mutate({ habitId: habit.id, date: selectedDate, count: Math.min(habit.target, Math.max(0, count)) })
   }
 
+  const keepGoing = (h: Habit) => requireOnline() && update.mutate({ id: h.id, data: { challenge_until: null } })
+
   const openCreate = () => {
     setEditing(null)
     setModalOpen(true)
@@ -304,6 +306,7 @@ export function TodayView() {
                   onArchive={requestArchive}
                   onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
                   onSkip={(h, skip) => requireOnline() && pauseHabit.mutate({ id: h.id, until: skip ? todayISO() : null })}
+                  onKeepGoing={keepGoing}
                   onOpenDetail={setDetail}
                   onReorderCommit={commitOrder}
                   onMove={moveHabit}
@@ -419,6 +422,7 @@ export function TodayView() {
           requestArchive(h)
         }}
         onRestore={(h) => requireOnline() && restoreHabit.mutate(h.id)}
+        onKeepGoing={keepGoing}
       />
 
       {/* screen-reader announcements (keyboard reorder) */}

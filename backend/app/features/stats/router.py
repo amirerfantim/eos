@@ -69,7 +69,7 @@ async def stats_overview(session: SessionDep) -> StatsOverview:
     habits = await habits_service.list_habits(session)
     habits.sort(key=lambda h: (h.archived_at is not None, h.order))
     grouped = await habits_service.all_done_counts(session)
-    paused = await habits_service.all_pauses(session)
+    paused = await habits_service.all_pauses(session, today)
 
     data = {h.id: calc.HabitData.of(h, grouped, paused) for h in habits}
     done = {hid: calc.settled_credits(d, yesterday) for hid, d in data.items()}

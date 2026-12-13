@@ -44,6 +44,9 @@ def _check_days(v: list[int]) -> list[int]:
 class HabitCreate(HabitBase):
     """Payload to create a habit."""
 
+    # Make it a challenge from today through this day. Ignored for weekly goals.
+    challenge_until: dt.date | None = None
+
 
 class HabitReorder(SQLModel):
     """New display order: habit ids listed front-to-back."""
@@ -66,6 +69,9 @@ class HabitUpdate(SQLModel):
     # Can't be in the future. Moving it forward drops any completions logged
     # before the new date, since a habit can't have progress before it started.
     started_on: dt.date | None = None
+    # The challenge's last day. A running challenge keeps its start, otherwise
+    # it starts today; null ends it (the habit simply goes on).
+    challenge_until: dt.date | None = None
 
     @field_validator("days")
     @classmethod
@@ -88,6 +94,16 @@ class HabitWithStats(HabitBase):
     count_today: int  # progress within the current period (day or week)
     current_streak: int
     best_streak: int
+    challenge: "ChallengeRead | None" = None
+
+
+class ChallengeRead(SQLModel):
+    """A challenge, as of the reckoned day."""
+
+    start: dt.date
+    end: dt.date  # inclusive
+    met: int  # days done so far
+    due: int  # days that counted so far (no rest or paused days)
 
 
 class PauseRead(SQLModel):

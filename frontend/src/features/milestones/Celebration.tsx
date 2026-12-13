@@ -48,7 +48,7 @@ export function Celebration({ party, onClose }: { party: Party | null; onClose: 
       <AnimatePresence>
         {party && (
           <motion.div
-            key={`${party.habit.id}-${party.at}`}
+            key={`${party.habit.id}-${party.kind}-${party.at}`}
             data-testid="celebration"
             initial={{ opacity: 0, scale: 0.8, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -86,7 +86,9 @@ export function Celebration({ party, onClose }: { party: Party | null; onClose: 
                 <Medal at={party.at} period={party.habit.period} color={color} earned size={84} />
               </motion.div>
               <p className="mt-4 font-display text-2xl leading-tight tracking-tight text-ink">
-                {party.at} {unitOf(party.habit.period, party.at)} in a row
+                {party.kind === 'challenge'
+                  ? 'You reached the finish'
+                  : `${party.at} ${unitOf(party.habit.period, party.at)} in a row`}
               </p>
               <p className="mt-1.5 max-w-full truncate text-sm text-muted">
                 <span aria-hidden>{party.habit.icon} </span>

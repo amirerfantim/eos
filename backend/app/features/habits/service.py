@@ -43,7 +43,8 @@ async def set_archived(
 ) -> Habit:
     """Archive a habit as of local day `on`, or restore it (`on=None`).
 
-    Archiving an already-archived habit keeps its original archive day. A
+    Archiving an already-archived habit keeps its original archive day. One
+    whose challenge is over is archived as of the day after the challenge. A
     restored habit goes to the end of the list (its old slot may be long gone
     after other reorders).
     """
@@ -53,6 +54,8 @@ async def set_archived(
             habit.order = (max_order or 0) + 1
         habit.archived_at = None
     elif habit.archived_at is None:
+        if habit.challenge_end is not None:
+            on = min(on, habit.challenge_end + dt.timedelta(days=1))
         habit.archived_at = dt.datetime.combine(on, dt.time.min, tzinfo=dt.UTC)
     session.add(habit)
     await session.commit()
@@ -93,6 +96,9 @@ async def create_habit(
     max_order = await session.scalar(select(func.max(Habit.order)))
     fields = data.model_dump()
     fields["days"] = _days_mask(fields["days"], fields["period"])
+    until = fields.pop("challenge_until")
+    if until is not None and data.period == "day":
+        fields["challenge_start"], fields["challenge_end"] = started_on, until
     habit = Habit(
         **fields,
         order=(max_order or 0) + 1,
@@ -104,7 +110,9 @@ async def create_habit(
     return habit
 
 
-async def update_habit(session: AsyncSession, habit: Habit, data: HabitUpdate) -> Habit:
+async def update_habit(
+    session: AsyncSession, habit: Habit, data: HabitUpdate, today: dt.date
+) -> Habit:
     """Apply a partial update to an existing habit.
 
     `started_on` is wire-only — it maps onto `created_at`'s date (the field
@@ -121,6 +129,8 @@ async def update_habit(session: AsyncSession, habit: Habit, data: HabitUpdate) -
                 and_(Completion.habit_id == habit.id, Completion.date < started_on)
             )
         )
+    if "challenge_until" in fields:
+        await _set_challenge(session, habit, fields.pop("challenge_until"), today)
     days = fields.pop("days", None)
     for field, value in fields.items():
         setattr(habit, field, value)
@@ -128,10 +138,50 @@ async def update_habit(session: AsyncSession, habit: Habit, data: HabitUpdate) -
         habit.days = stats.list_to_days(days)
     if habit.period == "week":
         habit.days = stats.ALL_DAYS  # a weekly goal has no rest days
+        await _set_challenge(session, habit, None, today)  # ...and no challenge
     session.add(habit)
     await session.commit()
     await session.refresh(habit)
     return habit
+
+
+async def _set_challenge(
+    session: AsyncSession, habit: Habit, until: dt.date | None, today: dt.date
+) -> None:
+    """Set the challenge's last day, or end it (`None`). Doesn't commit.
+
+    Once a challenge is over its later days don't count (see `all_pauses`). If
+    the habit then goes on, the days in between become a real pause, so waiting
+    to decide never costs the streak — except days that were logged anyway,
+    which count.
+    """
+    if until == habit.challenge_end:
+        return
+    over = habit.challenge_end is not None and habit.challenge_end < today
+    if over:
+        logged = set(
+            (
+                await session.execute(
+                    select(Completion.date).where(
+                        Completion.habit_id == habit.id,
+                        Completion.date > habit.challenge_end,
+                    )
+                )
+            ).scalars()
+        )
+        day = first = habit.challenge_end + dt.timedelta(days=1)
+        while day <= today:
+            if day == today or day in logged:
+                if first < day:
+                    end = day - dt.timedelta(days=1)
+                    session.add(HabitPause(habit_id=habit.id, start=first, end=end))
+                first = day + dt.timedelta(days=1)
+            day += dt.timedelta(days=1)
+    if until is None:
+        habit.challenge_start = None
+    elif over or habit.challenge_start is None:
+        habit.challenge_start = today
+    habit.challenge_end = until
 
 
 async def reorder_habits(session: AsyncSession, data: HabitReorder) -> None:
@@ -155,8 +205,16 @@ async def delete_habit(session: AsyncSession, habit: Habit) -> None:
     await session.commit()
 
 
-async def all_pauses(session: AsyncSession) -> dict[str, list[stats.Pause]]:
-    """Every pause, grouped as {habit_id: [(start, end), ...]} oldest first."""
+async def all_pauses(
+    session: AsyncSession, today: dt.date
+) -> dict[str, list[stats.Pause]]:
+    """Every pause, grouped as {habit_id: [(start, end), ...]} oldest first.
+
+    A challenge that is over adds one from the day after its end through
+    `today`: nothing is due any more, so those days mustn't count as missed
+    anywhere (rings, streaks, statistics, review) while the user hasn't yet
+    chosen to keep going or finish.
+    """
     result = await session.execute(
         select(HabitPause.habit_id, HabitPause.start, HabitPause.end).order_by(
             HabitPause.start
@@ -165,6 +223,14 @@ async def all_pauses(session: AsyncSession) -> dict[str, list[stats.Pause]]:
     grouped: dict[str, list[stats.Pause]] = defaultdict(list)
     for habit_id, start, end in result.all():
         grouped[habit_id].append((start, end))
+    over = await session.execute(
+        select(Habit.id, Habit.challenge_end).where(
+            Habit.challenge_end < today, Habit.archived_at.is_(None)
+        )
+    )
+    for habit_id, end in over.all():
+        grouped[habit_id].append((end + dt.timedelta(days=1), today))
+        grouped[habit_id].sort()
     return grouped
 
 

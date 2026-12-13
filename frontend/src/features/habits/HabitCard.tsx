@@ -11,11 +11,13 @@
 // native, no-JS-in-the-way scrolling.
 
 import { Reorder, animate, motion, useDragControls, useMotionValue, useTransform } from 'framer-motion'
-import { Archive, BarChart3, Coffee, Flame, GripVertical, History, Minus, PauseCircle, Pencil, Plus, RotateCcw, SkipForward, Sparkles } from 'lucide-react'
+import { Archive, BarChart3, Coffee, Flag, Flame, GripVertical, History, Minus, PauseCircle, Pencil, Plus, RotateCcw, SkipForward, Sparkles } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import type { Habit } from '../../api/types'
 import { dateOnly, parseISO, todayISO } from '../../lib/date'
 import { reorderItem } from '../../lib/motion'
+import { challengeOn, leftLabel } from './challenge'
+import { ChallengeActions } from './ChallengeActions'
 import { HabitCheck } from './HabitCheck'
 import { LiquidProgress } from './LiquidProgress'
 import { canSkip, isSkipped } from './skip'
@@ -36,6 +38,8 @@ interface Props {
   onRestore: (habit: Habit) => void
   /** Take today off (true), or undo that (false). Only offered on today. */
   onSkip: (habit: Habit, skip: boolean) => void
+  /** A finished challenge: go on as a normal habit. (Finishing = onArchive.) */
+  onKeepGoing: (habit: Habit) => void
   onOpenDetail: (habit: Habit) => void
   /** Persist the current order once a drag settles. */
   onReorderCommit: () => void
@@ -62,6 +66,7 @@ export function HabitCard({
   onArchive,
   onRestore,
   onSkip,
+  onKeepGoing,
   onOpenDetail,
   onReorderCommit,
   onMove,
@@ -82,9 +87,15 @@ export function HabitCard({
   // Inside a pause (holiday, sick week): like a rest day, it doesn't count.
   const paused = habit.paused_today && !notStarted && !locked
 
+  const challenge = locked ? null : challengeOn(habit, selectedDate)
+  // The challenge has ended and nothing is due any more: the card shows the
+  // result and asks what's next instead of taking taps.
+  const over = challenge?.state === 'over' ? challenge : null
+  const left = challenge?.state === 'running' ? leftLabel(challenge.left) : null
+
   // Off today: a quiet card. Only the icon fades and the name greys — fading
   // the whole card would take its text below readable contrast.
-  const off = restDay || paused
+  const off = (restDay || paused) && !over
   const skipped = paused && isSkipped(habit, selectedDate)
   // A fourth drawer action, on today's card only.
   const isToday = selectedDate === todayISO()
@@ -232,7 +243,7 @@ export function HabitCard({
 
   // A body tap adds one toward the goal (or toggles a binary habit).
   const bump = () => {
-    if (locked) return
+    if (locked || over) return
     if (counted) {
       pending.current = habit.count_today
       if (step(1)) commitPending()
@@ -378,7 +389,7 @@ export function HabitCard({
         }}
         animate={{ opacity: notStarted ? 0.62 : 1 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3"
+        className={`relative z-10 flex select-none items-center gap-3.5 overflow-hidden rounded-[20px] border p-3.5 transition-[border-color,background-color] max-[420px]:gap-2.5 max-[420px]:px-3 ${over ? 'flex-wrap' : ''}`}
         // A tap anywhere on the card is a touch/mouse shortcut. It is not a
         // button itself (that would nest the real buttons inside it): keyboard
         // and screen-reader users use the check / stepper buttons.
@@ -475,6 +486,13 @@ export function HabitCard({
                 <Archive size={13} />
                 <span className="truncate">archived</span>
               </>
+            ) : over ? (
+              <>
+                <Flag size={13} style={{ color: habit.color }} />
+                <span className="truncate">
+                  <span className="sr-only">challenge </span>over{over.due > 0 && ` · ${over.met} of ${over.due} days`}
+                </span>
+              </>
             ) : skipped ? (
               <>
                 <SkipForward size={13} />
@@ -508,15 +526,42 @@ export function HabitCard({
                 <History size={13} />
                 <span className="truncate">tap to start here</span>
               </>
+            ) : left && counted ? (
+              // The stepper leaves little room: numbers only, and the streak
+              // gives way to the countdown on a phone.
+              <>
+                {habit.current_streak > 0 && (
+                  <span className="flex flex-none items-center gap-1 max-[420px]:hidden">
+                    <Flame size={13} style={{ color: habit.color }} /> {habit.current_streak} ·
+                  </span>
+                )}
+                <Flag size={13} style={{ color: habit.color }} />
+                <span className="truncate">
+                  {challenge?.state === 'running' && challenge.left > 0 ? (
+                    <>
+                      {challenge.left} <span className="sr-only">{challenge.left === 1 ? 'day ' : 'days '}</span>left
+                    </>
+                  ) : (
+                    left
+                  )}
+                </span>
+              </>
             ) : habit.current_streak > 0 ? (
               <>
                 <Flame size={13} style={{ color: habit.color }} />
                 <span>
                   {habit.current_streak} {habit.period}{habit.current_streak === 1 ? '' : 's'}
                 </span>
-                {habit.best_streak > habit.current_streak && (
-                  <span className="opacity-60">· best {habit.best_streak}</span>
+                {left ? (
+                  <span className="truncate">· {left}</span>
+                ) : (
+                  habit.best_streak > habit.current_streak && <span className="opacity-60">· best {habit.best_streak}</span>
                 )}
+              </>
+            ) : left ? (
+              <>
+                <Flag size={13} style={{ color: habit.color }} />
+                <span className="truncate">{left}</span>
               </>
             ) : (
               <>
@@ -530,7 +575,11 @@ export function HabitCard({
         </div>
 
         {/* completion control */}
-        {counted ? (
+        {over ? (
+          <div className="relative z-10 basis-full" onClick={(e) => e.stopPropagation()}>
+            <ChallengeActions color={habit.color} onKeep={() => onKeepGoing(habit)} onFinish={() => onArchive(habit)} />
+          </div>
+        ) : counted ? (
           <div onClick={(e) => e.stopPropagation()} className="relative z-10 flex flex-none items-center gap-1.5 max-[420px]:gap-1">
             <StepBtn
               aria-label="One less"

@@ -12,6 +12,7 @@ from app.common.deps import SessionDep
 from app.common.time import today_in
 from app.features.habits import service, stats
 from app.features.habits.schemas import (
+    ChallengeRead,
     DaySummary,
     HabitCreate,
     HabitReorder,
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/habits", tags=["habits"])
 
 
 MAX_PAUSE_DAYS = 365
+MAX_CHALLENGE_DAYS = 366
 
 
 def _with_stats(
@@ -43,6 +45,19 @@ def _with_stats(
     covering = next((p for p in pauses if p[0] <= today <= p[1]), None)
     fields = habit.model_dump()
     fields["days"] = stats.days_to_list(habit.days)
+    challenge = None
+    if habit.challenge_start and habit.challenge_end:
+        met, due = stats.challenge_tally(
+            counts,
+            max(habit.challenge_start, habit.created_at.date()),
+            min(habit.challenge_end, today),
+            habit.target,
+            habit.days,
+            pauses,
+        )
+        challenge = ChallengeRead(
+            start=habit.challenge_start, end=habit.challenge_end, met=met, due=due
+        )
     return HabitWithStats(
         **fields,
         scheduled_today=counts_on(habit, today),
@@ -53,12 +68,27 @@ def _with_stats(
         count_today=count_today,
         current_streak=current,
         best_streak=best,
+        challenge=challenge,
     )
 
 
 def counts_on(habit: Habit, day: dt.date) -> bool:
     """Whether `day` is a scheduled day for the habit (weekly goals: always)."""
     return habit.period == "week" or stats.is_scheduled(habit.days, day)
+
+
+def _check_challenge(until: dt.date | None, today: dt.date) -> None:
+    if until is None:
+        return
+    if until < today:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="The challenge can't end before today"
+        )
+    if (until - today).days >= MAX_CHALLENGE_DAYS:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail=f"A challenge can last at most {MAX_CHALLENGE_DAYS} days",
+        )
 
 
 async def _today(session: SessionDep) -> dt.date:
@@ -81,10 +111,11 @@ async def list_habits(
     streaks are all computed relative to that day, so the same habit list powers
     any date the user scrolls to.
     """
-    reference = on or await _today(session)
+    today = await _today(session)
+    reference = on or today
     habits = await service.list_habits(session)
     grouped = await service.all_done_counts(session)
-    paused = await service.all_pauses(session)
+    paused = await service.all_pauses(session, today)
     # Every habit is shown on every day so the user can backfill a habit into a
     # past day (which moves its start date back — see completions.set_count).
     # Whether a habit *counts* toward a day's rate is decided by the client and
@@ -105,7 +136,7 @@ async def list_archived(session: SessionDep) -> list[HabitWithStats]:
     habits = [h for h in await service.list_habits(session) if h.archived_at]
     habits.sort(key=lambda h: h.archived_at, reverse=True)
     grouped = await service.all_done_counts(session)
-    paused = await service.all_pauses(session)
+    paused = await service.all_pauses(session, today)
     return [
         _with_stats(h, grouped.get(h.id, {}), today, paused.get(h.id)) for h in habits
     ]
@@ -136,7 +167,7 @@ async def day_summaries(
 
     habits = await service.list_habits(session)
     grouped = await service.all_done_counts(session)
-    paused = await service.all_pauses(session)
+    paused = await service.all_pauses(session, await _today(session))
 
     out: list[DaySummary] = []
     day = from_
@@ -179,6 +210,7 @@ async def day_summaries(
 async def create_habit(payload: HabitCreate, session: SessionDep) -> HabitWithStats:
     """Create a new habit (starts with no completions)."""
     today = await _today(session)
+    _check_challenge(payload.challenge_until, today)
     habit = await service.create_habit(session, payload, started_on=today)
     return _with_stats(habit, {}, today)
 
@@ -208,14 +240,16 @@ async def update_habit(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, detail="Start date can't be in the future"
         )
-    updated = await service.update_habit(session, habit, payload)
+    if payload.challenge_until != habit.challenge_end:  # unchanged is always fine
+        _check_challenge(payload.challenge_until, today)
+    updated = await service.update_habit(session, habit, payload, today)
     return await _one(session, updated, today)
 
 
 async def _one(session: SessionDep, habit: Habit, today: dt.date) -> HabitWithStats:
     """One habit with its stats as of `today`."""
     grouped = await service.all_done_counts(session)
-    paused = await service.all_pauses(session)
+    paused = await service.all_pauses(session, today)
     return _with_stats(habit, grouped.get(habit.id, {}), today, paused.get(habit.id))
 
 
@@ -229,7 +263,8 @@ async def _get_or_404(session: SessionDep, habit_id: str) -> Habit:
 @router.post("/{habit_id}/archive", response_model=HabitWithStats)
 async def archive_habit(habit_id: str, session: SessionDep) -> HabitWithStats:
     """Archive a habit from today on. Its history stays, and earlier days still
-    count it. Idempotent: re-archiving keeps the first archive day."""
+    count it. Idempotent: re-archiving keeps the first archive day. A finished
+    challenge is archived as of the day after it ended."""
     habit = await _get_or_404(session, habit_id)
     today = await _today(session)
     habit = await service.set_archived(session, habit, today)
