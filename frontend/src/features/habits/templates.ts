@@ -3,7 +3,7 @@
 
 import type { HabitCreate } from '../../api/types'
 
-export interface Template extends Required<Omit<HabitCreate, 'unit'>> {
+export interface Template extends Required<Omit<HabitCreate, 'unit' | 'challenge_until'>> {
   unit: string | null
 }
 

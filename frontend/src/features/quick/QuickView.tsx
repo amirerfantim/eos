@@ -10,6 +10,7 @@ import { longDate, todayISO } from '../../lib/date'
 import { isWaitingForConnection } from '../../lib/offline'
 import { ProgressRing } from '../completions/ProgressRing'
 import { dayProgress } from '../dashboard/dayProgress'
+import { challengeOn } from '../habits/challenge'
 import { useHabits, useSetCount } from '../habits/queries'
 import { isSkipped } from '../habits/skip'
 import { Celebration } from '../milestones/Celebration'
@@ -24,7 +25,8 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
   const notSaved = isWaitingForConnection({ data, fetchStatus })
   const { preview, commit } = useSetCount(today)
   const celebration = useCelebration()
-  const ordered = [...habits].sort((a, b) => a.order - b.order)
+  // A challenge that's over has nothing to check in; the full app asks what's next.
+  const ordered = habits.filter((h) => challengeOn(h, today)?.state !== 'over').sort((a, b) => a.order - b.order)
   const { counted, done, progress } = dayProgress(ordered, today)
 
   const set = (h: Habit, count: number) => {
@@ -53,7 +55,7 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
         <p className="mt-10 text-center text-sm text-muted">You’re offline. Today’s habits load when you’re back online.</p>
       )}
       {!isLoading && !isError && !notSaved && ordered.length === 0 && (
-        <p className="mt-10 text-center text-sm text-muted">No habits yet. Add one in the full app.</p>
+        <p className="mt-10 text-center text-sm text-muted">{habits.length > 0 ? 'Nothing to check in today.' : 'No habits yet. Add one in the full app.'}</p>
       )}
 
       <ul aria-label="Today’s habits" className="mt-7 grid grid-cols-2 gap-3">

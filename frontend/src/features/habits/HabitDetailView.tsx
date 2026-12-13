@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
+  Flag,
   Flame,
   PauseCircle,
   Pencil,
@@ -31,6 +32,8 @@ import { BadgeRow } from '../milestones/BadgeRow'
 import { NotesPanel } from '../notes/NotesPanel'
 import { useNotes } from '../notes/queries'
 import { useCompletions, useSetDayCount } from '../completions/queries'
+import { challengeOn, leftLabel } from './challenge'
+import { ChallengeActions } from './ChallengeActions'
 import { formatGoal } from './constants'
 import { isSkipped } from './skip'
 import { usePauseHabit, useUpdateHabit } from './queries'
@@ -41,9 +44,11 @@ interface Props {
   onEdit: (habit: Habit) => void
   onArchive: (habit: Habit) => void
   onRestore: (habit: Habit) => void
+  /** A finished challenge: go on as a normal habit. */
+  onKeepGoing: (habit: Habit) => void
 }
 
-export function HabitDetailView({ habit, onClose, onEdit, onArchive, onRestore }: Props) {
+export function HabitDetailView({ habit, onClose, onEdit, onArchive, onRestore, onKeepGoing }: Props) {
   useScrollLock(Boolean(habit))
   useEffect(() => {
     if (!habit) return
@@ -53,12 +58,12 @@ export function HabitDetailView({ habit, onClose, onEdit, onArchive, onRestore }
   }, [habit, onClose])
 
   return createPortal(
-    <AnimatePresence>{habit && <Sheet key={habit.id} habit={habit} onClose={onClose} onEdit={onEdit} onArchive={onArchive} onRestore={onRestore} />}</AnimatePresence>,
+    <AnimatePresence>{habit && <Sheet key={habit.id} habit={habit} onClose={onClose} onEdit={onEdit} onArchive={onArchive} onRestore={onRestore} onKeepGoing={onKeepGoing} />}</AnimatePresence>,
     document.body,
   )
 }
 
-function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit } & Omit<Props, 'habit'>) {
+function Sheet({ habit, onClose, onEdit, onArchive, onRestore, onKeepGoing }: { habit: Habit } & Omit<Props, 'habit'>) {
   // Archived habits are a read-only record: view the history, restore to edit.
   const archived = Boolean(habit.archived_at)
   const exiting = useExitingPointerStyle()
@@ -182,6 +187,10 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
           </div>
         )}
 
+        {habit.challenge && (
+          <ChallengePanel habit={habit} archived={archived} onKeep={() => onKeepGoing(habit)} onFinish={() => onArchive(habit)} />
+        )}
+
         {/* stats */}
         <motion.div variants={listContainer} initial="hidden" animate="show" className="mt-6 grid grid-cols-2 gap-3">
           <Stat icon={<Flame size={16} style={{ color: habit.color }} />} label="Current streak" value={`${habit.current_streak}`} unit={periodUnit(habit.current_streak)} />
@@ -198,7 +207,7 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
         <div className="mt-3">
           <StartDateField habit={habit} readOnly={archived} />
         </div>
-        {!archived && (
+        {!archived && challengeOn(habit, to)?.state !== 'over' && (
           <div className="mt-3">
             <PauseField habit={habit} />
           </div>
@@ -233,6 +242,46 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
         </div>
       </motion.div>
     </motion.div>
+  )
+}
+
+/** The challenge: how far along, how many days done — and, once it's over, the
+ *  result with what to do next. Archived: the result only. */
+function ChallengePanel({ habit: h, archived, onKeep, onFinish }: { habit: Habit; archived: boolean; onKeep: () => void; onFinish: () => void }) {
+  const c = h.challenge!
+  const now = challengeOn(h, todayISO())
+  if (!now) return null
+  const over = archived || now.state === 'over'
+  const share = over ? (c.due ? c.met / c.due : 0) : now.state === 'running' ? now.day / now.total : 0
+  return (
+    <section aria-label="Challenge" className="mt-5 rounded-2xl border p-4" style={{ background: 'var(--surface-2)', borderColor: `color-mix(in srgb, ${h.color} 35%, var(--line))` }}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Flag size={15} style={{ color: h.color }} aria-hidden />
+          {over ? 'Challenge over' : now.state === 'running' && `Day ${now.day} of ${now.total}`}
+        </h3>
+        <span className="nums text-[0.72rem] text-muted">
+          {now.state === 'running' && !over ? leftLabel(now.left) : `${fmtDay(c.start)} – ${fmtDay(c.end)}`}
+        </span>
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: 'var(--line)' }}>
+        <motion.div
+          className="h-full rounded-full"
+          style={{ background: h.color }}
+          initial={{ width: 0 }}
+          animate={{ width: `${share * 100}%` }}
+          transition={{ duration: 0.7, ease: [0.2, 0.8, 0.2, 1], delay: 0.15 }}
+        />
+      </div>
+      <p className="nums mt-2 text-[0.75rem] text-muted">
+        {c.met} of {c.due} {c.due === 1 ? 'day' : 'days'} done{!over && ` · until ${fmtDay(c.end)}`}
+      </p>
+      {!archived && over && (
+        <div className="mt-3">
+          <ChallengeActions color={h.color} onKeep={onKeep} onFinish={onFinish} />
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -3,7 +3,7 @@
 import emojiData from '@emoji-mart/data'
 import EmojiPicker from '@emoji-mart/react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Smile, X } from 'lucide-react'
+import { CalendarDays, Smile, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { GoalPeriod, Habit, HabitCreate } from '../../api/types'
@@ -12,6 +12,8 @@ import { overlay, sheet } from '../../lib/motion'
 import { useScrollLock } from '../../lib/scrollLock'
 import { useDialogFocus } from '../../lib/a11y'
 import { ALL_DAYS, PRESET_COLORS, PRESET_ICONS, WEEKDAY_LONG, WEEKDAY_SHORT, formatGoal } from './constants'
+import { addDays, isoDate, parseISO, todayISO } from '../../lib/date'
+import { CHALLENGE_LENGTHS, MAX_CHALLENGE_DAYS, lastDay } from './challenge'
 import { TEMPLATES, type Template } from './templates'
 
 // Goal amounts offered on the wheel.
@@ -45,6 +47,8 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
   const [period, setPeriod] = useState<GoalPeriod>('day')
   const [unit, setUnit] = useState('')
   const [days, setDays] = useState<number[]>(ALL_DAYS)
+  // Last day of the challenge, or null for a habit with no end.
+  const [until, setUntil] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   // The template last applied (its chip stays highlighted).
   const [template, setTemplate] = useState<string | null>(null)
@@ -59,6 +63,7 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
     setPeriod(editing?.period ?? 'day')
     setUnit(editing?.unit ?? '')
     setDays(editing?.days?.length ? editing.days : ALL_DAYS)
+    setUntil(editing?.challenge?.end ?? null)
     setPickerOpen(false)
     setTemplate(null)
   }, [open, editing])
@@ -88,6 +93,15 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
     setDays((cur) => (cur.includes(d) ? (cur.length > 1 ? cur.filter((x) => x !== d) : cur) : [...cur, d].sort()))
   const sameDays = (a: number[]) => a.length === days.length && a.every((d) => days.includes(d))
 
+  // A running challenge keeps its first day; a new one starts today.
+  const today = todayISO()
+  const saved = editing?.challenge ?? null
+  const running = saved && saved.end >= today
+  const challengeStart = running ? saved.start : today
+  const lengths = CHALLENGE_LENGTHS.map((n) => ({ n, end: lastDay(challengeStart, n) })).filter((l) => l.end >= today)
+  const customEnd = until !== null && !lengths.some((l) => l.end === until)
+  const fmtDay = (iso: string) => parseISO(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
   const submit = () => {
     if (!canSave) return
     onSubmit({
@@ -98,6 +112,8 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
       period,
       unit: unit.trim() || null,
       days: period === 'day' ? days : ALL_DAYS,
+      // Only when changed (the server drops it for a weekly goal).
+      ...(period === 'day' && until !== (saved?.end ?? null) ? { challenge_until: until } : {}),
     })
   }
 
@@ -413,6 +429,55 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
               </div>
             </div>
 
+            {/* challenge — an optional finish line, daily goals only */}
+            <AnimatePresence initial={false}>
+              {period === 'day' && (
+                <motion.div
+                  key="challenge"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                  className="overflow-hidden"
+                >
+                  <Label>Challenge</Label>
+                  <div role="group" aria-label="Challenge" className="flex flex-wrap gap-2">
+                    <Chip on={until === null} color={color} onClick={() => setUntil(null)}>
+                      No end
+                    </Chip>
+                    {lengths.map((l) => (
+                      <Chip key={l.n} on={until === l.end} color={color} onClick={() => setUntil(l.end)}>
+                        {l.n} days
+                      </Chip>
+                    ))}
+                    <label className="relative flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-ink" style={chipStyle(customEnd, color)}>
+                      <CalendarDays size={13} style={{ color }} aria-hidden />
+                      {customEnd ? `Until ${fmtDay(until!)}` : 'Until a date…'}
+                      {/* native picker over the chip: the phone's own date wheel */}
+                      <input
+                        type="date"
+                        value={until ?? ''}
+                        min={today}
+                        max={isoDate(addDays(parseISO(today), MAX_CHALLENGE_DAYS - 1))}
+                        onChange={(e) => e.target.value && setUntil(e.target.value)}
+                        aria-label="Challenge until"
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                      />
+                    </label>
+                  </div>
+                  <p className="mb-6 mt-2 text-[0.78rem] text-muted">
+                    {until === null
+                      ? 'Want a finish line? Pick how long.'
+                      : until < today
+                        ? `Ended ${fmtDay(until)}. Pick a length to start a new one.`
+                        : running
+                          ? `Started ${fmtDay(challengeStart)}, last day ${fmtDay(until)}.`
+                          : `Starts today, last day ${fmtDay(until)}.`}
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             <button
               onClick={submit}
               disabled={!canSave}
@@ -432,6 +497,26 @@ export function AddHabitModal({ open, editing, onClose, onSubmit }: Props) {
 /** True when the color isn't one of the presets (i.e. a custom-picked hex). */
 function isCustom(color: string): boolean {
   return !PRESET_COLORS.some((c) => c.toLowerCase() === color.toLowerCase())
+}
+
+const chipStyle = (on: boolean, color: string): React.CSSProperties => ({
+  borderColor: on ? color : 'var(--line)',
+  background: on ? `color-mix(in srgb, ${color} 18%, var(--surface))` : 'transparent',
+})
+
+function Chip({ on, color, onClick, children }: { on: boolean; color: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.95 }}
+      onClick={onClick}
+      aria-pressed={on}
+      className="rounded-full border px-3 py-1.5 text-xs font-semibold text-ink transition-colors"
+      style={chipStyle(on, color)}
+    >
+      {children}
+    </motion.button>
+  )
 }
 
 function Label({ children }: { children: React.ReactNode }) {
