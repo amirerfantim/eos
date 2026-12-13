@@ -14,6 +14,7 @@ import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
 import { useDialogFocus } from '../../lib/a11y'
+import { isWaitingForConnection } from '../../lib/offline'
 import { RateBars, YearMonths, type BarDatum } from './charts'
 import { pct } from './format'
 import { useStats } from './queries'
@@ -46,7 +47,7 @@ export function StatsView({ open, onClose }: Props) {
 function Sheet({ onClose }: { onClose: () => void }) {
   const query = useStats(true)
   // Content is frozen while closing (see lib/presence).
-  const { data, isLoading, isError } = useFrozenWhileExiting(query)
+  const { data, isLoading, isError, fetchStatus } = useFrozenWhileExiting(query)
   const exiting = useExitingPointerStyle()
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)
@@ -86,6 +87,9 @@ function Sheet({ onClose }: { onClose: () => void }) {
 
         {isLoading && <div className="mt-10 h-40 animate-pulse rounded-2xl" style={{ background: 'var(--surface-2)' }} />}
         {isError && <p className="mt-8 text-center text-sm text-muted">Couldn’t load statistics.</p>}
+        {isWaitingForConnection({ data, fetchStatus }) && (
+          <p className="mt-8 text-center text-sm text-muted">You’re offline. Statistics load when you’re back online.</p>
+        )}
         {data && <Body data={data} />}
       </motion.div>
     </motion.div>

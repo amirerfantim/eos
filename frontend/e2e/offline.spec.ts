@@ -68,6 +68,53 @@ test('a note and a count written offline both sync, in order', async ({ page, ct
   await expect.poll(() => getNotes(ctx, id)).toEqual([{ date: day(0), text: 'on the train' }])
 })
 
+test('a stray "online" event while still offline sends nothing', async ({ page, ctx, context }) => {
+  await createHabit(ctx, { name: 'Walk' })
+  await loadAndCache(page)
+  await context.setOffline(true)
+  await card(page, 'Walk').getByRole('button', { name: 'Mark done' }).click()
+  await expect(banner(page)).toContainText('1 waiting')
+  const sent: string[] = []
+  page.on('request', (r) => r.method() === 'PUT' && sent.push(r.url()))
+  // Chromium fires one like this as an offline page reloads.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.waitForTimeout(800) // longer than the app's settle time
+  expect(sent).toEqual([])
+  await expect(banner(page)).toContainText('1 waiting')
+})
+
+test('offline, data not on this device says so, then loads by itself', async ({ page, ctx, context }) => {
+  const id = await createHabit(ctx, { name: 'Read', target: 5, startedOn: day(-3) })
+  await ctx.put(`habits/${id}/completions/${day(-1)}`, { data: { count: 4 } })
+  await loadAndCache(page)
+  await context.setOffline(true)
+
+  // A day never opened here.
+  await page.getByRole('tablist', { name: 'Pick a day' }).getByRole('tab').nth(-2).click()
+  await expect(page.getByText('this day isn’t saved on this device')).toBeVisible()
+  await expect(page.getByText('No habits yet')).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Pick a day' })).toBeVisible() // can still pick another
+
+  // Statistics.
+  await page.getByRole('button', { name: 'Statistics' }).click()
+  await expect(page.getByText('Statistics load when you’re back online')).toBeVisible()
+  await page.getByRole('dialog', { name: 'Statistics' }).getByRole('button', { name: 'Back' }).click()
+
+  // A habit's history: not editable blind (an edit would overwrite the real 4).
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await card(page, 'Read').getByRole('button', { name: 'Read details' }).click()
+  const detail = page.getByRole('dialog', { name: 'Read' })
+  await expect(detail.getByText('history loads when you’re back online')).toBeVisible()
+  await expect(detail.getByText('Notes load when you’re back online')).toBeVisible()
+  await expect(detail.getByText('Read-only')).toBeVisible()
+
+  // Back online: everything fills in without a reload.
+  await context.setOffline(false)
+  await expect(detail.getByText('Tap a day to edit')).toBeVisible()
+  await expect(detail.getByText('No notes yet')).toBeVisible()
+  await expect(detail.getByText('history loads when')).toHaveCount(0)
+})
+
 test('online-only actions are refused offline, with a message', async ({ page, ctx, context }) => {
   await createHabit(ctx, { name: 'Keep' })
   await loadAndCache(page)
