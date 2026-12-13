@@ -25,9 +25,10 @@ test('pause for a week, then resume', async ({ page, ctx }) => {
   // 1 week = today and the next 6 days.
   await expect(pause).toContainText(`until ${short(day(6))}`)
   await expect(pause).toContainText('7 days left · streak is safe')
-  const swim = (await listHabits(ctx)).find((h) => h.name === 'Swim') as unknown as WithPause
-  expect(swim.paused_today).toBe(true)
-  expect(swim.paused_until).toBe(day(6))
+  // The page answers before the server has saved, so wait for the save.
+  const swim = async () => (await listHabits(ctx)).find((h) => h.name === 'Swim') as unknown as WithPause
+  await expect.poll(async () => (await swim()).paused_until).toBe(day(6))
+  expect((await swim()).paused_today).toBe(true)
 
   // Today's heatmap cell is marked paused, with a legend entry.
   const sheet = page.getByRole('dialog', { name: 'Swim' })

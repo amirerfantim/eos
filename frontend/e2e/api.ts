@@ -41,11 +41,12 @@ async function ok<T>(res: import('@playwright/test').APIResponse): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
-/** Delete every habit (active and archived) and pin the timezone. */
+/** Delete every habit (active and archived) and mood, and pin the timezone. */
 export async function resetAll(ctx: APIRequestContext) {
   const active = await ok<{ id: string }[]>(await ctx.get('habits'))
   const archived = await ok<{ id: string }[]>(await ctx.get('habits/archived'))
   for (const h of [...active, ...archived]) await ok(await ctx.delete(`habits/${h.id}`))
+  for (const m of await ok<{ date: string }[]>(await ctx.get('mood'))) await setMood(ctx, m.date, null)
   await ok(await ctx.patch('settings', { data: { timezone: 'Europe/Berlin' } }))
 }
 
@@ -80,6 +81,14 @@ export function day(offset = 0): string {
   const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Berlin' }))
   now.setDate(now.getDate() + offset)
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+export async function setMood(ctx: APIRequestContext, date: string, mood: number | null) {
+  await ok(await ctx.put(`mood/${date}`, { data: { mood } }))
+}
+
+export async function getMoods(ctx: APIRequestContext) {
+  return ok<{ date: string; mood: number }[]>(await ctx.get('mood'))
 }
 
 export async function getNotes(ctx: APIRequestContext, id: string) {

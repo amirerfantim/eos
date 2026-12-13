@@ -515,7 +515,7 @@ export function HabitCard({
                 <span className="truncate">rest day</span>
                 {habit.current_streak > 0 && (
                   // the streak is safe on a rest day — show it's still alive
-                  <span className="flex flex-none items-center gap-0.5 opacity-80">
+                  <span className="flex flex-none items-center gap-0.5">
                     · <Flame size={12} style={{ color: habit.color }} />
                     {habit.current_streak}
                   </span>
@@ -555,7 +555,7 @@ export function HabitCard({
                 {left ? (
                   <span className="truncate">· {left}</span>
                 ) : (
-                  habit.best_streak > habit.current_streak && <span className="opacity-60">· best {habit.best_streak}</span>
+                  habit.best_streak > habit.current_streak && <span>· best {habit.best_streak}</span>
                 )}
               </>
             ) : left ? (

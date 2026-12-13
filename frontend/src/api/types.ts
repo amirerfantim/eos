@@ -150,12 +150,38 @@ export interface DayNote {
   text: string
 }
 
+/** How a day felt, 1 (awful) to 5 (great). */
+export interface DayMood {
+  date: string
+  mood: number
+}
+
+/** Average mood on days a habit was done, and on days it was due but not. */
+export interface HabitMood {
+  id: string
+  name: string
+  icon: string
+  color: string
+  done: number
+  not_done: number
+  done_days: number
+  not_done_days: number
+}
+
+/** GET /mood/insights — `habits` is empty until `days` reaches `needed`. */
+export interface MoodInsights {
+  days: number
+  needed: number
+  habits: HabitMood[]
+}
+
 /** Result of importing a backup. */
 export interface ImportResult {
   imported: number
   skipped: string[] // names already present (same name + start day)
   completions: number
   notes: number
+  moods: number // days that had none yet
 }
 
 /** One habit in a weekly review. `rate` is null when it was off all week. */
