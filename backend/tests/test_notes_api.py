@@ -51,10 +51,10 @@ async def test_validation_and_404(client, make_habit):
     h = await make_habit()
     url = f"/habits/{h['id']}/notes"
     assert (
-        await client.put(f"{url}/{TODAY}", json={"text": "x" * 501})
+        await client.put(f"{url}/{TODAY}", json={"text": "x" * 4001})
     ).status_code == 422
     assert (
-        await client.put(f"{url}/{TODAY}", json={"text": "x" * 500})
+        await client.put(f"{url}/{TODAY}", json={"text": "x" * 4000})
     ).status_code == 200
     assert (await client.put(f"{url}/not-a-day", json={"text": "x"})).status_code == 422
     assert (
@@ -71,3 +71,46 @@ async def test_notes_are_per_habit_and_deleted_with_it(client, make_habit):
     await client.delete(f"/habits/{a['id']}")
     assert (await client.get(f"/habits/{a['id']}/notes")).status_code == 404
     assert len((await client.get(f"/habits/{b['id']}/notes")).json()) == 1
+
+
+async def test_a_note_the_writer_never_saw_is_kept(client, make_habit):
+    h = await make_habit()
+    url = f"/habits/{h['id']}/notes/{TODAY}"
+
+    async def put(text, replaces):
+        r = await client.put(url, json={"text": text, "replaces": replaces})
+        return r.json()["text"] if r.status_code == 200 else r.status_code
+
+    assert await put("5 km", "") == "5 km"
+    # Seen → replaced; sent twice → no change.
+    assert await put("6 km", "5 km") == "6 km"
+    assert await put("6 km", "5 km") == "6 km"
+    # Written offline without seeing "6 km" → both, once, however often sent.
+    assert await put("rainy", "") == "6 km\n\nrainy"
+    assert await put("rainy", "") == "6 km\n\nrainy"
+    # Edited again before syncing: only the writer's own part changes.
+    assert await put("rainy, cold", "rainy") == "6 km\n\nrainy, cold"
+    assert await put("rainy, cold", "rainy") == "6 km\n\nrainy, cold"
+    # ...and deleting it leaves the unseen part.
+    assert await put("", "rainy, cold") == "6 km"
+    assert await put("", "rainy, cold") == "6 km"
+    # Once seen, the whole note can be edited or deleted.
+    assert await put("", "6 km") == 204
+    assert await put("", "6 km") == 204
+
+
+async def test_merging_never_drops_text_for_length(client, make_habit):
+    h = await make_habit()
+    url = f"/habits/{h['id']}/notes/{TODAY}"
+    await client.put(url, json={"text": "a" * 500})
+    r = await client.put(url, json={"text": "b" * 500, "replaces": ""})
+    assert r.json()["text"] == "a" * 500 + "\n\n" + "b" * 500
+    # A long note can still be edited, and survives a backup round trip.
+    r = await client.put(
+        url, json={"text": r.json()["text"] + "!", "replaces": r.json()["text"]}
+    )
+    assert r.status_code == 200 and len(r.json()["text"]) == 1003
+    backup = (await client.get("/backup/export")).json()
+    await client.delete(f"/habits/{h['id']}")
+    r = await client.post("/backup/import", json=backup)
+    assert r.status_code == 200 and r.json()["notes"] == 1

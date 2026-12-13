@@ -29,6 +29,10 @@ export interface NoteVars {
   habitId: string
   date: string
   text: string
+  /** The note this device showed for that day when writing ("" = none). If the
+   *  server has another one by then, it keeps both. (Absent on writes queued
+   *  by an older version of the app.) */
+  replaces?: string
 }
 
 /** Fired after a successful sign-in (see features/auth). */
@@ -54,7 +58,8 @@ export async function untilSignedIn<T>(send: () => Promise<T>): Promise<T> {
 
 export const sendCount = ({ habitId, date, count }: CountVars) =>
   untilSignedIn(() => api.setCompletion(habitId, date, count))
-export const sendNote = ({ habitId, date, text }: NoteVars) => untilSignedIn(() => api.setNote(habitId, date, text))
+export const sendNote = ({ habitId, date, text, replaces }: NoteVars) =>
+  untilSignedIn(() => api.setNote(habitId, date, text, replaces))
 
 /** Keep retrying a queued write on *network* failures (flaky signal while the
  *  device still claims to be online) instead of dropping it; a real answer

@@ -30,14 +30,16 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
   const notes = data ?? []
   const notSaved = isWaitingForConnection({ data, fetchStatus })
   const setNote = useSetNote(habitId)
-  const [editing, setEditing] = useState<DayNote | null>(null) // composer state
+  // Composer state; `seen` is the day's note as shown when it was opened ("" =
+  // none), so a save can't overwrite one this device never showed.
+  const [editing, setEditing] = useState<(DayNote & { seen: string }) | null>(null)
+  const noteOn = (date: string) => notes.find((n) => n.date === date)?.text ?? ''
   const [showAll, setShowAll] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
 
   const open = (date: string) => {
     if (readOnly) return
-    const existing = notes.find((n) => n.date === date)
-    setEditing({ date, text: existing?.text ?? '' })
+    setEditing({ date, text: noteOn(date), seen: noteOn(date) })
     requestAnimationFrame(() => boxRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
 
@@ -49,16 +51,18 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
 
   const save = () => {
     if (!editing) return
-    setNote.mutate({ habitId, ...editing })
+    setNote.mutate({ habitId, date: editing.date, text: editing.text, replaces: editing.seen })
     setEditing(null)
   }
   const remove = () => {
     if (!editing) return
-    setNote.mutate({ habitId, date: editing.date, text: '' })
+    setNote.mutate({ habitId, date: editing.date, text: '', replaces: editing.seen })
     setEditing(null)
   }
 
   const visible = showAll ? notes : notes.slice(0, SHOWN)
+  // A note merged from two devices can be longer than the usual limit.
+  const limit = Math.max(MAX, editing?.seen.length ?? 0)
   const existing = editing ? notes.find((n) => n.date === editing.date) : undefined
 
   return (
@@ -103,7 +107,7 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
                   aria-label="Note day"
                   onChange={(e) => {
                     const d = e.target.value
-                    if (d) setEditing({ date: d, text: notes.find((n) => n.date === d)?.text ?? editing.text })
+                    if (d) setEditing({ date: d, text: noteOn(d) || editing.text, seen: noteOn(d) })
                   }}
                   className="absolute inset-0 cursor-pointer opacity-0"
                 />
@@ -111,7 +115,7 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
               <textarea
                 autoFocus
                 value={editing.text}
-                maxLength={MAX}
+                maxLength={limit}
                 rows={3}
                 aria-label="Note text"
                 placeholder="How did it go? e.g. “5 km, felt easy”"
@@ -126,9 +130,14 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
                 className="w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 style={{ borderColor: 'var(--line)' }}
               />
+              {notSaved && (
+                <p className="mt-2 text-[0.72rem] leading-snug text-muted">
+                  You’re offline. If this day already has a note, this one is added below it.
+                </p>
+              )}
               <div className="mt-2 flex items-center gap-2">
                 <span className="nums text-[0.66rem] text-muted" aria-live="polite">
-                  {editing.text.length}/{MAX}
+                  {editing.text.length}/{limit}
                 </span>
                 <span className="flex-1" />
                 {existing && (
