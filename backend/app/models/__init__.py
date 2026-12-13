@@ -118,6 +118,15 @@ class HabitPause(SQLModel, table=True):
     habit: Habit = Relationship(back_populates="pauses")
 
 
+class DayMood(SQLModel, table=True):
+    """How a whole day felt, 1 (awful) … 5 (great). One per day, not per habit."""
+
+    __tablename__ = "day_mood"
+
+    date: dt.date = Field(primary_key=True)
+    mood: int
+
+
 class User(SQLModel, table=True):
     """The account that may sign in. Eos is single-user: exactly one row,
     made from the command line (`python -m app.cli create-user`); there is no

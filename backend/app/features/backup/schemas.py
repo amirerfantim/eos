@@ -34,6 +34,11 @@ class PauseIn(BaseModel):
         return self
 
 
+class MoodIn(BaseModel):
+    date: dt.date
+    mood: int = Field(ge=1, le=5)
+
+
 class HabitBackup(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon: str = Field(min_length=1, max_length=16)
@@ -73,6 +78,15 @@ class Backup(BaseModel):
     exported_at: dt.datetime | None = None
     timezone: str | None = None
     habits: list[HabitBackup] = Field(max_length=2_000)
+    # Added later in version 1: older files simply have none.
+    moods: list[MoodIn] = Field(default_factory=list, max_length=50_000)
+
+    @field_validator("moods")
+    @classmethod
+    def _one_mood_per_day(cls, v: list[MoodIn]) -> list[MoodIn]:
+        if len(v) != len({m.date for m in v}):
+            raise ValueError("at most one mood per day")
+        return v
 
 
 class ImportResult(BaseModel):
@@ -80,3 +94,4 @@ class ImportResult(BaseModel):
     skipped: list[str]  # names already present (same name + start day)
     completions: int
     notes: int
+    moods: int = 0  # days that had none yet

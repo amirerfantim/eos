@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.backup.schemas import Backup, HabitBackup, ImportResult
 from app.features.habits import stats
-from app.models import Completion, DayNote, Habit, HabitPause, Settings
+from app.models import Completion, DayMood, DayNote, Habit, HabitPause, Settings
 
 
 def _midnight(day: dt.date) -> dt.datetime:
@@ -40,6 +40,7 @@ async def export_backup(session: AsyncSession) -> Backup:
         await session.execute(select(HabitPause).order_by(HabitPause.start))
     ).scalars():
         pauses[p.habit_id].append({"start": p.start, "end": p.end})
+    moods = (await session.execute(select(DayMood).order_by(DayMood.date))).scalars()
     settings = await session.get(Settings, "default")
     return Backup(
         exported_at=dt.datetime.now(dt.UTC),
@@ -65,6 +66,7 @@ async def export_backup(session: AsyncSession) -> Backup:
             )
             for h in habits
         ],
+        moods=[{"date": m.date, "mood": m.mood} for m in moods],
     )
 
 
@@ -147,10 +149,18 @@ async def import_backup(session: AsyncSession, backup: Backup) -> ImportResult:
             imported += 1
             n_counts += len(hb.completions)
             n_notes += len(hb.notes)
+        # A day that already has a mood keeps it.
+        have = set((await session.execute(select(DayMood.date))).scalars())
+        new_moods = [m for m in backup.moods if m.date not in have]
+        session.add_all(DayMood(date=m.date, mood=m.mood) for m in new_moods)
         await session.commit()
     except Exception:
         await session.rollback()
         raise
     return ImportResult(
-        imported=imported, skipped=skipped, completions=n_counts, notes=n_notes
+        imported=imported,
+        skipped=skipped,
+        completions=n_counts,
+        notes=n_notes,
+        moods=len(new_moods),
     )
