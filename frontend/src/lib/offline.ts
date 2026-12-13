@@ -73,13 +73,44 @@ export function registerOfflineMutations(qc: QueryClient) {
   qc.setMutationDefaults(offlineKeys.note, { mutationFn: sendNote, ...base })
 }
 
-/** TanStack assumes "online" until it sees an `offline` event — so after a
- *  reload with no connection it would fire queued writes into the void. Start
- *  from the browser's real state. */
+/** Follow the browser's real state (`navigator.onLine`), not TanStack's
+ *  defaults, which are wrong in two ways:
+ *  - it assumes "online" until it sees an `offline` event, so after a reload
+ *    with no connection it would fire queued writes into the void;
+ *  - it trusts every `online` event at once, but a connection can blink on for
+ *    a few ms (seen in Chromium as an offline page unloads) — that sent a
+ *    queued write from a page that was about to disappear. So "online" has to
+ *    hold for a moment before we believe it; "offline" counts right away. */
+export const ONLINE_SETTLE_MS = 300
+
 export function syncOnlineState() {
-  if (typeof navigator !== 'undefined' && 'onLine' in navigator) {
-    onlineManager.setOnline(navigator.onLine)
-  }
+  if (typeof navigator === 'undefined' || !('onLine' in navigator)) return
+  onlineManager.setEventListener((setOnline) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const online = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setOnline(navigator.onLine), ONLINE_SETTLE_MS)
+    }
+    const offline = () => {
+      clearTimeout(timer)
+      setOnline(false)
+    }
+    window.addEventListener('online', online)
+    window.addEventListener('offline', offline)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', offline)
+    }
+  })
+  onlineManager.setOnline(navigator.onLine)
+}
+
+/** Offline, and this data was never saved on this device: we don't know what's
+ *  there, so a screen must say that — not "nothing yet". (The query is neither
+ *  loading nor failed; it's waiting, and loads by itself once back online.) */
+export function isWaitingForConnection(q: { data: unknown; fetchStatus: string }): boolean {
+  return q.data === undefined && q.fetchStatus === 'paused'
 }
 
 // localStorage can throw (private mode, blocked site data, quota) — then we

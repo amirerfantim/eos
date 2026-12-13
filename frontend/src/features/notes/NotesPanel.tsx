@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client'
 import type { DayNote } from '../../api/types'
 import { parseISO, todayISO } from '../../lib/date'
+import { isWaitingForConnection } from '../../lib/offline'
 import { useNotes, useSetNote } from './queries'
 
 const MAX = 500
@@ -25,7 +26,9 @@ const fmt = (iso: string) =>
   parseISO(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 
 export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Props) {
-  const { data: notes = [] } = useNotes(habitId)
+  const { data, fetchStatus } = useNotes(habitId)
+  const notes = data ?? []
+  const notSaved = isWaitingForConnection({ data, fetchStatus })
   const setNote = useSetNote(habitId)
   const [editing, setEditing] = useState<DayNote | null>(null) // composer state
   const [showAll, setShowAll] = useState(false)
@@ -166,7 +169,11 @@ export function NotesPanel({ habitId, color, readOnly = false, requestDay }: Pro
       {notes.length === 0 && !editing ? (
         <div className="flex items-center gap-2.5 rounded-2xl border border-dashed px-4 py-3.5 text-[0.8rem] text-muted" style={{ borderColor: 'var(--line)' }}>
           <NotebookPen size={16} className="flex-none" />
-          {readOnly ? 'No notes.' : 'No notes yet. Add how it went — it shows up on the heatmap.'}
+          {notSaved
+            ? 'You’re offline. Notes load when you’re back online.'
+            : readOnly
+              ? 'No notes.'
+              : 'No notes yet. Add how it went — it shows up on the heatmap.'}
         </div>
       ) : (
         <ul className="flex flex-col gap-2">

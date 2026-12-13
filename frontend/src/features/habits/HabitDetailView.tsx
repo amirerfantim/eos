@@ -23,7 +23,7 @@ import { addDays, dateOnly, isoDate, parseISO, startOfISOWeek, todayISO } from '
 import { listContainer, listItem, overlay } from '../../lib/motion'
 import { useExitingPointerStyle, useFrozenWhileExiting } from '../../lib/presence'
 import { useScrollLock } from '../../lib/scrollLock'
-import { requireOnline } from '../../lib/offline'
+import { isWaitingForConnection, requireOnline } from '../../lib/offline'
 import { useDialogFocus } from '../../lib/a11y'
 import { Heatmap } from '../completions/Heatmap'
 import { metPeriods } from '../completions/progress'
@@ -69,8 +69,12 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
   const from = isoDate(earliest)
   const to = todayISO()
 
-  const { data: liveDays = [] } = useCompletions(habit.id, from, to)
-  const days = useFrozenWhileExiting(liveDays)
+  const history = useCompletions(habit.id, from, to)
+  const days = useFrozenWhileExiting(history.data ?? [])
+  // Offline with no saved history: the heatmap would look blank, and an edit
+  // sets an exact count — it could overwrite a real one nobody can see. So it's
+  // read-only until the history loads.
+  const notSaved = isWaitingForConnection(history)
   const { data: notes = [] } = useNotes(habit.id)
   const noted = useMemo(() => new Set(notes.map((n) => n.date)), [notes])
   // The heatmap's "Note" button → open the notes composer on that day.
@@ -180,8 +184,8 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
         <motion.div variants={listContainer} initial="hidden" animate="show" className="mt-6 grid grid-cols-2 gap-3">
           <Stat icon={<Flame size={16} style={{ color: habit.color }} />} label="Current streak" value={`${habit.current_streak}`} unit={periodUnit(habit.current_streak)} />
           <Stat icon={<Trophy size={16} style={{ color: habit.color }} />} label="Best streak" value={`${habit.best_streak}`} unit={periodUnit(habit.best_streak)} />
-          <Stat icon={<CheckCircle2 size={16} style={{ color: habit.color }} />} label={weekly ? 'Weeks met' : 'Days met'} value={`${total}`} unit={periodUnit(total)} />
-          <Stat icon={<CalendarDays size={16} style={{ color: habit.color }} />} label="This month" value={`${thisMonth}`} unit={periodUnit(thisMonth)} />
+          <Stat icon={<CheckCircle2 size={16} style={{ color: habit.color }} />} label={weekly ? 'Weeks met' : 'Days met'} value={notSaved ? '–' : `${total}`} unit={notSaved ? '' : periodUnit(total)} />
+          <Stat icon={<CalendarDays size={16} style={{ color: habit.color }} />} label="This month" value={notSaved ? '–' : `${thisMonth}`} unit={notSaved ? '' : periodUnit(thisMonth)} />
         </motion.div>
 
         {/* start date — tap to fix an accidental early/late start */}
@@ -207,11 +211,14 @@ function Sheet({ habit, onClose, onEdit, onArchive, onRestore }: { habit: Habit 
             pauses={habit.pauses}
             color={habit.color}
             earliest={earliest}
-            readOnly={archived}
+            readOnly={archived || notSaved}
             noted={noted}
             onNote={archived ? undefined : (date) => setNoteDay({ date, nonce: Date.now() })}
             onSet={(date, count) => setDayCount.mutate({ habitId: habit.id, date, count: Math.max(0, count) })}
           />
+          {notSaved && (
+            <p className="mt-2 text-[0.8rem] text-muted">You’re offline. This habit’s history loads when you’re back online.</p>
+          )}
         </div>
 
         {/* notes */}

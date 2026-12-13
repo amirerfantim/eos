@@ -7,6 +7,7 @@ import { motion } from 'framer-motion'
 import { Check, Coffee, Maximize2, Minus, PauseCircle } from 'lucide-react'
 import type { Habit } from '../../api/types'
 import { longDate, todayISO } from '../../lib/date'
+import { isWaitingForConnection } from '../../lib/offline'
 import { ProgressRing } from '../completions/ProgressRing'
 import { dayProgress } from '../dashboard/dayProgress'
 import { useHabits, useSetCount } from '../habits/queries'
@@ -15,7 +16,9 @@ export const QUICK_PARAM = 'quick'
 
 export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
   const today = todayISO()
-  const { data: habits = [], isLoading, isError } = useHabits(today)
+  const { data, isLoading, isError, fetchStatus } = useHabits(today)
+  const habits = data ?? []
+  const notSaved = isWaitingForConnection({ data, fetchStatus })
   const { preview, commit } = useSetCount(today)
   const ordered = [...habits].sort((a, b) => a.order - b.order)
   const { counted, done, progress } = dayProgress(ordered, today)
@@ -41,7 +44,10 @@ export function QuickView({ onOpenApp }: { onOpenApp: () => void }) {
       </header>
 
       {isError && <p className="mt-10 text-center text-sm text-muted">Couldn’t reach the server.</p>}
-      {!isLoading && !isError && ordered.length === 0 && (
+      {notSaved && (
+        <p className="mt-10 text-center text-sm text-muted">You’re offline. Today’s habits load when you’re back online.</p>
+      )}
+      {!isLoading && !isError && !notSaved && ordered.length === 0 && (
         <p className="mt-10 text-center text-sm text-muted">No habits yet. Add one in the full app.</p>
       )}
 

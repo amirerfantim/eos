@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
-import { markRestoredWritesPaused, offlineRetry, shouldSaveMutation, SIGNED_IN_EVENT, untilSignedIn } from './offline'
+import { onlineManager } from '@tanstack/react-query'
+import {
+  isWaitingForConnection,
+  markRestoredWritesPaused,
+  offlineRetry,
+  ONLINE_SETTLE_MS,
+  shouldSaveMutation,
+  SIGNED_IN_EVENT,
+  syncOnlineState,
+  untilSignedIn,
+} from './offline'
 
 describe('offline retry rule', () => {
   it('retries network failures, not answers from the server', () => {
@@ -55,5 +65,45 @@ describe('writes and an expired session', () => {
     } as never)!
     expect(restored.clientState.mutations.map((x) => x.state.isPaused)).toEqual([true, false])
     expect(markRestoredWritesPaused(undefined)).toBeUndefined()
+  })
+})
+
+describe('online state', () => {
+  it('follows the browser, not a stray or blinking "online" event', () => {
+    vi.useFakeTimers()
+    const nav = { onLine: false }
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('navigator', nav)
+    syncOnlineState()
+    const stop = onlineManager.subscribe(() => {})
+    expect(onlineManager.isOnline()).toBe(false)
+    window.dispatchEvent(new Event('online')) // while still offline
+    vi.advanceTimersByTime(ONLINE_SETTLE_MS)
+    expect(onlineManager.isOnline()).toBe(false)
+    nav.onLine = true // a blink: on, then off again
+    window.dispatchEvent(new Event('online'))
+    vi.advanceTimersByTime(ONLINE_SETTLE_MS - 1)
+    nav.onLine = false
+    window.dispatchEvent(new Event('offline'))
+    vi.advanceTimersByTime(ONLINE_SETTLE_MS)
+    expect(onlineManager.isOnline()).toBe(false)
+    nav.onLine = true // really back
+    window.dispatchEvent(new Event('online'))
+    vi.advanceTimersByTime(ONLINE_SETTLE_MS)
+    expect(onlineManager.isOnline()).toBe(true)
+    nav.onLine = false
+    window.dispatchEvent(new Event('offline'))
+    expect(onlineManager.isOnline()).toBe(false)
+    stop()
+    onlineManager.setOnline(true)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('tells "not saved here" apart from loading, failed and empty', () => {
+    expect(isWaitingForConnection({ data: undefined, fetchStatus: 'paused' })).toBe(true)
+    expect(isWaitingForConnection({ data: undefined, fetchStatus: 'fetching' })).toBe(false)
+    expect(isWaitingForConnection({ data: undefined, fetchStatus: 'idle' })).toBe(false) // failed
+    expect(isWaitingForConnection({ data: [], fetchStatus: 'paused' })).toBe(false) // saved, empty
   })
 })

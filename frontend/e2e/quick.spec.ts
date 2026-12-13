@@ -69,6 +69,31 @@ test('works offline, and the tap syncs later', async ({ page, ctx, context }) =>
   await expect.poll(async () => (await find(ctx, 'Floss')).done_today).toBe(true)
 })
 
+test('offline with nothing saved says so, not "No habits yet"', async ({ page, ctx, context }) => {
+  await createHabit(ctx, { name: 'Floss' })
+  await page.goto('/?quick')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.reload()
+  await expect(tile(page, 'Floss')).toBeVisible()
+  await page.waitForTimeout(1200) // cache saved
+  await context.setOffline(true)
+  // Drop only the habit lists from the saved copy (e.g. opened on a new day),
+  // at the last moment so the page can't save them again.
+  await page.addInitScript(() => {
+    const c = JSON.parse(localStorage.getItem('eos-cache') ?? 'null')
+    if (!c || navigator.onLine) return
+    c.clientState.queries = c.clientState.queries.filter((q: { queryKey: string[] }) => q.queryKey[0] !== 'habits')
+    localStorage.setItem('eos-cache', JSON.stringify(c))
+  })
+  await page.reload()
+  await expect(page.getByText('Today’s habits load when you’re back online')).toBeVisible()
+  await expect(page.getByText('No habits yet')).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(tile(page, 'Floss')).toBeVisible()
+})
+
 test('the installed app offers it as an icon shortcut', async ({ page }) => {
   await page.goto('/')
   const href = await page.locator('link[rel="manifest"]').getAttribute('href')

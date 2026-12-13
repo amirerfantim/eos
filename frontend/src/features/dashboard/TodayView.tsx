@@ -12,7 +12,7 @@ import { ProgressRing } from '../completions/ProgressRing'
 import { AddHabitModal } from '../habits/AddHabitModal'
 import { DateStrip } from './DateStrip'
 import { dayProgress } from './dayProgress'
-import { requireOnline } from '../../lib/offline'
+import { isWaitingForConnection, requireOnline } from '../../lib/offline'
 import { EmptyState } from '../habits/EmptyState'
 import { HabitCard } from '../habits/HabitCard'
 import { ArchivedView } from '../habits/ArchivedView'
@@ -37,7 +37,8 @@ export function TodayView() {
   const [selectedDate, setSelectedDate] = useState(todayISO())
   const isToday = selectedDate === todayISO()
 
-  const { data: habits, isLoading, isError } = useHabits(selectedDate)
+  const { data: habits, isLoading, isError, fetchStatus } = useHabits(selectedDate)
+  const notSaved = isWaitingForConnection({ data: habits, fetchStatus })
   const create = useCreateHabit()
   const update = useUpdateHabit()
   const archive = useArchiveHabit()
@@ -262,7 +263,12 @@ export function TodayView() {
             Couldn’t reach the server. Is the backend running?
           </div>
         )}
-        {!isLoading && !isError && total === 0 && <EmptyState onAdd={openCreate} archived={archived.length} />}
+        {notSaved && (
+          <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted" style={{ borderColor: 'var(--line)' }}>
+            You’re offline, and this day isn’t saved on this device. It loads when you’re back online.
+          </div>
+        )}
+        {!isLoading && !isError && !notSaved && total === 0 && <EmptyState onAdd={openCreate} archived={archived.length} />}
         {total > 0 && (
           <Reorder.Group
             as="ul"
@@ -355,8 +361,10 @@ export function TodayView() {
       )}
 
       {/* date timeline — docked at the bottom, travels the whole screen in time.
-          Kept when everything is archived: past days still hold their history. */}
-      {(total > 0 || archived.length > 0) && (
+          Kept when everything is archived: past days still hold their history.
+          Kept on any other day too, so a day that's loading (or can't load
+          offline) doesn't take the way to the next one with it. */}
+      {(total > 0 || archived.length > 0 || !isToday || notSaved) && (
         <div
           className="fixed inset-x-0 bottom-0 z-30"
           style={{
