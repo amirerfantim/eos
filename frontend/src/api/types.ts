@@ -143,3 +143,35 @@ export interface ImportResult {
   completions: number
   notes: number
 }
+
+/** One habit in a weekly review. `rate` is null when it was off all week. */
+export interface ReviewHabit {
+  id: string
+  name: string
+  icon: string
+  color: string
+  target: number
+  period: 'day' | 'week'
+  unit: string | null
+  rate: number | null
+  /** days met / days due (weekly goal: 0 or 1 out of 1) */
+  met: number
+  due: number
+  /** days (or weeks) in a row on that Sunday night */
+  streak: number
+  days: { date: string; count: number; due: boolean }[]
+}
+
+/** GET /review/week — one finished week, Monday to Sunday. */
+export interface WeekReview {
+  start: string
+  end: string
+  /** first and last weeks that can be reviewed (Mondays) */
+  earliest: string
+  latest: string
+  rate: number | null
+  previous_rate: number | null
+  days: { date: string; rate: number | null }[]
+  habits: ReviewHabit[]
+  notes: { habit_id: string; date: string; text: string }[]
+}

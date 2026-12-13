@@ -71,18 +71,7 @@ async def stats_overview(session: SessionDep) -> StatsOverview:
     grouped = await habits_service.all_done_counts(session)
     paused = await habits_service.all_pauses(session)
 
-    data = {
-        h.id: calc.HabitData(
-            start=h.created_at.date(),
-            archived=h.archived_at.date() if h.archived_at else None,
-            target=h.target,
-            period=h.period,
-            counts=grouped.get(h.id, {}),
-            days=h.days,
-            pauses=paused.get(h.id, []),
-        )
-        for h in habits
-    }
+    data = {h.id: calc.HabitData.of(h, grouped, paused) for h in habits}
     done = {hid: calc.settled_credits(d, yesterday) for hid, d in data.items()}
     daily_only = [done[h.id] for h in habits if h.period == "day"]
 

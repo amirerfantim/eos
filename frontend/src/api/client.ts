@@ -13,6 +13,7 @@ import type {
   HabitUpdate,
   ImportResult,
   StatsOverview,
+  WeekReview,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1'
@@ -166,6 +167,9 @@ export const api = {
 
   /** Rates over time, weekdays, totals/records, and a year of day rates. */
   getStats: () => request<StatsOverview>('/stats'),
+
+  /** One finished week (`start` = its Monday; default: the last one). */
+  getWeekReview: (start?: string) => request<WeekReview>(`/review/week${start ? `?start=${start}` : ''}`),
 
   getSettings: () => request<AppSettings>('/settings'),
 
